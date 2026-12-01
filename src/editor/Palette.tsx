@@ -1,4 +1,4 @@
-import { COLORS, type Color } from '../cube/state.ts'
+import type { Color } from '../cube/state.ts'
 import { usePuzzle } from '../puzzleContext.ts'
 import { COLOR_LETTERS, LETTER_INK, STICKER_COLORS } from '../view/colors.ts'
 import './Palette.css'
@@ -13,7 +13,11 @@ interface PaletteProps {
   label?: string
 }
 
-/** The six paint colours, each showing how many cells use it out of the 9 a real 3x3 has (4 on a 2x2, 16 on a 4x4, 25 on a 5x5). */
+/**
+ * The puzzle's paint colours (six on a cube, four on a Pyraminx), each
+ * showing how many cells use it out of the 9 a real 3x3 has (4 on a 2x2,
+ * 16 on a 4x4, 25 on a 5x5, 9 on a Pyraminx).
+ */
 export function Palette({
   selected,
   counts,
@@ -21,10 +25,10 @@ export function Palette({
   letters = false,
   label = 'Paint colour',
 }: PaletteProps) {
-  const { cellsPerColor } = usePuzzle()
+  const { cellsPerColor, colors } = usePuzzle()
   return (
     <div className="palette" role="group" aria-label={label}>
-      {COLORS.map((color) => {
+      {colors.map((color) => {
         const count = counts[color]
         const status =
           count > cellsPerColor

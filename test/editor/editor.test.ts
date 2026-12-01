@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { PUZZLE_2X2, PUZZLE_4X4, PUZZLE_5X5 } from '../../src/cube/puzzle.ts'
+import {
+  PUZZLE_2X2,
+  PUZZLE_4X4,
+  PUZZLE_5X5,
+  PYRAMINX,
+} from '../../src/cube/puzzle.ts'
 import {
   centerCell,
   colorCounts,
@@ -247,5 +252,28 @@ describe('on a 5x5', () => {
     }
     expect(cube.filter((cell) => cell !== null)).toHaveLength(6)
     expect(centersFilled(cube)).toBe(true)
+  })
+})
+
+describe('on a Pyraminx', () => {
+  const start = () => initialEditorState(emptyState(PYRAMINX))
+
+  it('paints and clears triangles, with Undo', () => {
+    const painted = run([paint(35, 'yellow')], start())
+    expect(painted.cube[35]).toBe('yellow')
+    expect(painted.cube).toHaveLength(36)
+    expect(run([paint(35, 'yellow')], painted).cube[35]).toBeNull()
+    expect(run([{ type: 'undo' }], painted).cube).toEqual(start().cube)
+  })
+
+  it('resets to 36 blank triangles', () => {
+    const reset = run([paint(0, 'green'), { type: 'reset' }], start())
+    expect(reset.cube).toEqual(emptyState(PYRAMINX))
+    expect(reset.history).toHaveLength(2)
+  })
+
+  it('has no centres to fill: its middle pieces twist', () => {
+    expect(centersFilled(start().cube)).toBe(true)
+    expect(run([{ type: 'fillCenters' }], start())).toEqual(start())
   })
 })

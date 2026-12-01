@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from 'three'
-import type { Puzzle } from '../cube/puzzle.ts'
+import type { CubePuzzle } from '../cube/puzzle.ts'
 
 /**
  * The camera looks at the cube's centre from slightly above and to the
@@ -35,7 +35,7 @@ export const CAMERA_MARGIN = 0.08
  * same size on screen: a 2x2's stickers are bigger, a 4x4's and 5x5's
  * smaller.
  */
-export function cubeHalfSize(puzzle: Puzzle): number {
+export function cubeHalfSize(puzzle: CubePuzzle): number {
   return puzzle.size / 2
 }
 

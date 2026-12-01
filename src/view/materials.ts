@@ -9,7 +9,7 @@ import {
   type Material,
 } from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { perPuzzle } from '../cube/puzzle.ts'
+import { perCube } from '../cube/puzzle.ts'
 import type { Cell, Color } from '../cube/state.ts'
 import { COLOR_LETTERS, LETTER_INK, STICKER_COLORS } from './colors.ts'
 import { CUBIE_SIZE, STICKER_CORNER_RADIUS, STICKER_SIZE } from './layout.ts'
@@ -60,7 +60,7 @@ export const HIGHLIGHT_MATERIAL = new MeshBasicMaterial({
  * whole row of stickers (3 on a 3x3, 2 on a 2x2, 4 on a 4x4, 5 on a 5x5),
  * plus a quarter sticker past the middle of the end ones.
  */
-export const arrowGeometriesOf = perPuzzle(({ size }) => {
+export const arrowGeometriesOf = perCube(({ size }) => {
   const reach = (size - 1) / 2 + 0.25
   return {
     single: arrowShape(false, 0, reach),

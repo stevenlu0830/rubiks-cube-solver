@@ -74,7 +74,7 @@ import {
   wingCellsOf,
   wingsOf,
 } from '../cube/cubies.ts'
-import { perPuzzle, puzzleOf, type Puzzle } from '../cube/puzzle.ts'
+import { perCube, cubeOf, type CubePuzzle } from '../cube/puzzle.ts'
 import {
   COLORS,
   solvedState,
@@ -86,7 +86,7 @@ import { validateCube, type Problem } from '../cube/validate.ts'
 import type { Classified } from './classify.ts'
 
 /** The most squares tried: 2 colours each, so 2¹² = 4,096 ways (2¹⁴ = 16,384 on a 4x4 or 5x5). */
-export function mostTried(puzzle: Puzzle): number {
+export function mostTried(puzzle: CubePuzzle): number {
   return puzzle.size >= 4 ? 14 : 12
 }
 
@@ -108,7 +108,7 @@ const TIE = 1e-9
  * there's no telling which is right: 6 on a 5x5, and on a smaller cube,
  * any amount at all (see the top of this file).
  */
-function clearBy(puzzle: Puzzle): number {
+function clearBy(puzzle: CubePuzzle): number {
   return puzzle.name === '5x5' ? 6 : TIE
 }
 
@@ -136,7 +136,7 @@ export function settleCloseCalls(
     return named
   }
 
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   const badPieces = badPiecesOf(cube).map((cells) => new Set(cells))
   const suspect = new Set(badPieces.flatMap((cells) => [...cells]))
   // More than can be tried: too much is wrong to settle by guessing.
@@ -253,7 +253,7 @@ function realPiecesTest(
   cube: CubeState,
   choices: readonly { cell: number; to: Color }[],
 ): (switched: number) => boolean {
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   // The problem isn't the centres, so they say which colour each side is.
   const solved = solvedState(faceColorsOf(cube)!, puzzle)
   const kinds: [readonly (readonly number[])[], number][] = [
@@ -320,7 +320,7 @@ function realPiecesTest(
  * centres, 4 of each (see centreRingsOf). Counting them first rules out
  * most ways of switching at once, without the whole check.
  */
-const talliesOf = perPuzzle((puzzle) => {
+const talliesOf = perCube((puzzle) => {
   const tally = (cells: readonly number[], each: number) => ({
     cells,
     has: new Set(cells),
@@ -343,7 +343,7 @@ const talliesOf = perPuzzle((puzzle) => {
  * so they're about how the corners and middle edge pieces sit: switching
  * squares anywhere else can't help. For any other problem, every square.
  */
-function mustTouch(problem: Problem, puzzle: Puzzle): ReadonlySet<number> {
+function mustTouch(problem: Problem, puzzle: CubePuzzle): ReadonlySet<number> {
   const { corners, middleEdges, all } = pieceCellsOf(puzzle)
   switch (problem) {
     case 'twist':
@@ -358,7 +358,7 @@ function mustTouch(problem: Problem, puzzle: Puzzle): ReadonlySet<number> {
 }
 
 /** The squares of a cube's corners, of its middle edge pieces, and all its squares. */
-const pieceCellsOf = perPuzzle((puzzle) => ({
+const pieceCellsOf = perCube((puzzle) => ({
   corners: new Set(cornerCellsOf(puzzle).flat()),
   middleEdges: new Set(edgeCellsOf(puzzle).flat()),
   all: new Set(Array.from({ length: puzzle.cellCount }, (_, cell) => cell)),
@@ -373,7 +373,7 @@ const pieceCellsOf = perPuzzle((puzzle) => ({
  * outer ones too.
  */
 function badPiecesOf(cube: CubeState): number[][] {
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   const badIn = (
     pieces: readonly number[],
     cellsOf: readonly (readonly number[])[],

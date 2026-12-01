@@ -8,7 +8,7 @@
  */
 
 import { Vector3, type Quaternion } from 'three'
-import { puzzleOfSide } from '../cube/puzzle.ts'
+import { cubeOfSide } from '../cube/puzzle.ts'
 import {
   centerOf,
   COLORS,
@@ -60,7 +60,7 @@ export function readScannedCube(
 ): ReadonlyMap<number, Classified> {
   const faces = FACES.filter((face) => sides[face])
   if (faces.length === 0) return new Map()
-  const puzzle = puzzleOfSide(sides[faces[0]]!.cells)
+  const puzzle = cubeOfSide(sides[faces[0]]!.cells)
   const named = classifySides(
     faces.map((face) => sides[face]!.readings),
     {
@@ -101,7 +101,7 @@ export function repeatedSide(sides: ScannedSides, face: Face): Face | null {
   if (!side) return null
   const others = FACES.filter((other) => other !== face && sides[other])
   if (others.length === 0) return null
-  const puzzle = puzzleOfSide(side.cells)
+  const puzzle = cubeOfSide(side.cells)
   if (!puzzle.hasCenters) {
     return lookAlikeSide(sides, side.readings, others)
   }

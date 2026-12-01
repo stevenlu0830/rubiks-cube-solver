@@ -1,6 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
-import { PUZZLE_2X2, PUZZLE_4X4, PUZZLE_5X5 } from '../../src/cube/puzzle.ts'
+import {
+  PUZZLE_2X2,
+  PUZZLE_4X4,
+  PUZZLE_5X5,
+  PYRAMINX,
+} from '../../src/cube/puzzle.ts'
 import { COLORS, type Color } from '../../src/cube/state.ts'
 import { Palette } from '../../src/editor/Palette.tsx'
 import { PuzzleContext } from '../../src/puzzleContext.ts'
@@ -141,5 +146,33 @@ describe('Palette on a 5x5', () => {
     expect(screen.getByText('25/25')).toHaveAttribute('data-status', 'full')
     expect(screen.getByText('26/25')).toHaveAttribute('data-status', 'over')
     expect(screen.getByText('16/25')).not.toHaveAttribute('data-status')
+  })
+})
+
+describe('Palette on a Pyraminx', () => {
+  it("offers only a Pyraminx's four colours, counting each out of 9", () => {
+    render(
+      <PuzzleContext value={PYRAMINX}>
+        <Palette
+          selected="yellow"
+          counts={{
+            white: 0,
+            yellow: 9,
+            green: 10,
+            blue: 1,
+            red: 0,
+            orange: 0,
+          }}
+          onSelect={vi.fn()}
+        />
+      </PuzzleContext>,
+    )
+    expect(
+      screen.getAllByRole('button').map((button) => button.textContent),
+    ).toEqual(['yellow, 9/9', 'green, 10/9', 'blue, 1/9', 'red, 0/9'])
+    expect(screen.queryByRole('button', { name: /^white,/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^orange,/ })).toBeNull()
+    expect(screen.getByText('9/9')).toHaveAttribute('data-status', 'full')
+    expect(screen.getByText('10/9')).toHaveAttribute('data-status', 'over')
   })
 })

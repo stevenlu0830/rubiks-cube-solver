@@ -1,5 +1,5 @@
 import { cornerCellsOf, CORNERS, faceColorsOf } from '../cube/cubies.ts'
-import { puzzleOf } from '../cube/puzzle.ts'
+import { cubeOf } from '../cube/puzzle.ts'
 import {
   FACES,
   OPPOSITE_COLOR,
@@ -21,7 +21,7 @@ import {
  * 2x2 solver never moves (see colorsKeepingCorner).
  */
 export function toFaceletString(cube: CubeState): string {
-  const scheme = puzzleOf(cube).hasCenters
+  const scheme = cubeOf(cube).hasCenters
     ? faceColorsOf(cube)!
     : colorsKeepingCorner(cube)
   const faceOfColor = new Map(FACES.map((face) => [scheme[face], face]))
@@ -35,7 +35,7 @@ export function toFaceletString(cube: CubeState): string {
  * the faces opposite them get the opposite colours (see OPPOSITE_COLOR).
  */
 export function colorsKeepingCorner(cube: CubeState): ColorScheme {
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   const [down, back, left] = cornerCellsOf(puzzle)[CORNERS.indexOf('DBL')].map(
     (cell) => cube[cell]!,
   )

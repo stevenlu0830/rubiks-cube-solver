@@ -5,7 +5,7 @@ import {
   stickerIndexAt,
   stickersOf,
 } from './geometry.ts'
-import { perPuzzle, PUZZLE_3X3, puzzleOf, type Puzzle } from './puzzle.ts'
+import { perCube, PUZZLE_3X3, cubeOf, type CubePuzzle } from './puzzle.ts'
 import { FACES, type Face } from './state.ts'
 
 /**
@@ -46,7 +46,7 @@ const LAYERS: readonly BaseMove[] = [
 ]
 
 /** The moves this cube's turns are made from: R, Rw, r, x… */
-function basesOf(puzzle: Puzzle): readonly BaseMove[] {
+function basesOf(puzzle: CubePuzzle): readonly BaseMove[] {
   return puzzle.size >= 4 ? [...EVERY_CUBE, ...LAYERS] : EVERY_CUBE
 }
 
@@ -61,7 +61,7 @@ export const MOVES: readonly Move[] = withTurns(EVERY_CUBE)
 export const LAYER_MOVES: readonly Move[] = withTurns(LAYERS)
 
 /** Every move this cube can make: MOVES, plus LAYER_MOVES on a 4x4 or 5x5. */
-export function movesOf(puzzle: Puzzle): readonly Move[] {
+export function movesOf(puzzle: CubePuzzle): readonly Move[] {
   return withTurns(basesOf(puzzle))
 }
 
@@ -88,7 +88,7 @@ export interface LayerTurn {
  */
 export function turnedLayers(
   move: Move,
-  puzzle: Puzzle = PUZZLE_3X3,
+  puzzle: CubePuzzle = PUZZLE_3X3,
 ): LayerTurn {
   const base = baseOf(move)
   if (base in AXIS_FACE) {
@@ -108,7 +108,7 @@ export function turnedLayers(
  */
 type Permutation = readonly number[]
 
-function quarterTurn(base: BaseMove, puzzle: Puzzle): Permutation {
+function quarterTurn(base: BaseMove, puzzle: CubePuzzle): Permutation {
   const { face, layers } = turnedLayers(base, puzzle)
   const axis = faceNormal(face)
   const stickers = stickersOf(puzzle)
@@ -132,7 +132,7 @@ function then(first: Permutation, second: Permutation): Permutation {
 }
 
 /** Every move's permutation, worked out once for each cube size. */
-const permutationsOf = perPuzzle(
+const permutationsOf = perCube(
   (puzzle) =>
     new Map<Move, Permutation>(
       basesOf(puzzle).flatMap((base) => {
@@ -155,13 +155,13 @@ export function isMove(token: string): token is Move {
 
 /**
  * Works on any array of cells, not only colours: 54 for a 3x3, 24 for a
- * 2x2, 96 for a 4x4 or 150 for a 5x5 (see puzzleOf). Tests use this with numbered cells
+ * 2x2, 96 for a 4x4 or 150 for a 5x5 (see cubeOf). Tests use this with numbered cells
  * to check every cell lands exactly where it should. Wide and inner-layer
  * moves only work on a 4x4 or 5x5: a 2x2 or 3x3 has no inner layer to
  * itself.
  */
 export function applyMove<T>(state: readonly T[], move: Move): T[] {
-  const puzzle = puzzleOf(state)
+  const puzzle = cubeOf(state)
   const permutation = permutationsOf(puzzle).get(move)
   if (!permutation) throw new Error(`A ${puzzle.name} can't do ${move}`)
   return permutation.map((i) => state[i])

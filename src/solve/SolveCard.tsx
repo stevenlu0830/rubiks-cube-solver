@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { puzzleOf } from '../cube/puzzle.ts'
+import { cubeOf } from '../cube/puzzle.ts'
 import type { Color, CubeState, Face } from '../cube/state.ts'
 import type { StageName } from '../solver/protocol.ts'
 import { STICKER_COLORS } from '../view/colors.ts'
@@ -140,7 +140,7 @@ function HoldInstruction({ hold }: { hold: Hold }) {
  * time one edge's outer pieces are still swapped when its edges are done.
  */
 function Checkpoint({ stage, cube }: { stage: StageName; cube: CubeState }) {
-  const threePieces = puzzleOf(cube).size === 5
+  const threePieces = cubeOf(cube).size === 5
   const swapped = stage === 'edges' ? swappedEdge(cube) : null
   /** Where the swapped edge is, as held: "the bottom and the back". */
   const between =

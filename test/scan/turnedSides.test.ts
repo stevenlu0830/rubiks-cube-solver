@@ -5,7 +5,7 @@ import {
   PUZZLE_2X2,
   PUZZLE_4X4,
   PUZZLE_5X5,
-  puzzleOf,
+  cubeOf,
 } from '../../src/cube/puzzle.ts'
 import {
   cellIndex,
@@ -32,7 +32,7 @@ const SCRAMBLED = applyMoves(
   parseMoves("R U2 F' L D B2 R' U F2 L'"),
 )
 
-const faceCells = (face: Face, puzzle = puzzleOf(SCRAMBLED)) =>
+const faceCells = (face: Face, puzzle = cubeOf(SCRAMBLED)) =>
   Array.from({ length: puzzle.cellsPerFace }, (_, n) =>
     cellIndex(face, n, puzzle),
   )
@@ -47,7 +47,7 @@ function scan(cube: CubeState, turned: SideTurns = {}) {
   const sides: ScannedSides = {}
   const named = new Map<number, Classified>()
   for (const face of FACES) {
-    const cells = faceCells(face, puzzleOf(cube))
+    const cells = faceCells(face, cubeOf(cube))
     const shows = turnCells(cells, turned[face] ?? 0)
     sides[face] = { cells, rgb: [], readings: [] }
     cells.forEach((cell, n) =>

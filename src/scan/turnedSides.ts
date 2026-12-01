@@ -16,7 +16,7 @@
  */
 
 import { cornerCellsOf, CORNERS, faceColorsOf } from '../cube/cubies.ts'
-import { puzzleOf, puzzleOfSide } from '../cube/puzzle.ts'
+import { cubeOf, cubeOfSide } from '../cube/puzzle.ts'
 import {
   FACES,
   type Cell,
@@ -90,7 +90,7 @@ export function findTurnedSides(
       turns: [0, 1, 2, 3].map((n) => turnCells(cells, n)),
     }
   })
-  const { cellCount } = puzzleOfSide(sides.F!.cells)
+  const { cellCount } = cubeOfSide(sides.F!.cells)
   const cubeTurned = (turns: readonly number[]) => {
     const cube = Array<Cell>(cellCount).fill(null)
     photos.forEach(({ colors, turns: cells }, side) =>
@@ -151,7 +151,7 @@ function realCornerTest(like: CubeState): (cube: CubeState) => boolean {
       ),
     ),
   )
-  const corners = cornerCellsOf(puzzleOf(like))
+  const corners = cornerCellsOf(cubeOf(like))
   return (cube) =>
     corners.every((cells) => real.has(cells.map((cell) => cube[cell]).join()))
 }

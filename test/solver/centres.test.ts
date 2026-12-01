@@ -1,7 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { centreCellsOf, centreRingsOf } from '../../src/cube/cubies.ts'
 import { applyMoves, parseMoves, type Move } from '../../src/cube/moves.ts'
-import { PUZZLE_4X4, PUZZLE_5X5, type Puzzle } from '../../src/cube/puzzle.ts'
+import {
+  PUZZLE_4X4,
+  PUZZLE_5X5,
+  type CubePuzzle,
+} from '../../src/cube/puzzle.ts'
 import { FACES, type Face } from '../../src/cube/state.ts'
 import {
   centreSteps,
@@ -15,7 +19,7 @@ import { randomTurns } from '../helpers/fiveByFive.ts'
 import { seededRandom } from '../helpers/seededRandom.ts'
 
 /** How each move moves a ring with these cells (see RingMoves). */
-function ringMoves(cells: readonly number[], puzzle: Puzzle): RingMoves {
+function ringMoves(cells: readonly number[], puzzle: CubePuzzle): RingMoves {
   const numbered = Array.from({ length: puzzle.cellCount }, (_, i) => i)
   const slotOf = new Map(cells.map((cell, slot) => [cell, slot]))
   return (move) => {

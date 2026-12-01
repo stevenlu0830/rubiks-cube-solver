@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useState } from 'react'
 import { Quaternion } from 'three'
-import { PUZZLES, type CubeType } from './cube/puzzle.ts'
+import { PUZZLES, type PuzzleType } from './cube/puzzle.ts'
 import {
   colorCounts,
   emptyState,
@@ -19,7 +19,8 @@ import { SolveStatus, type SolveStage } from './editor/SolveStatus.tsx'
 import { loadCube, saveCube } from './editor/storage.ts'
 import { InfoButton } from './info/InfoButton.tsx'
 import { PuzzleContext } from './puzzleContext.ts'
-import { hashFor } from './routes.ts'
+import { PyraminxNet } from './pyraminx/PyraminxNet.tsx'
+import { hashFor, pageHeading } from './routes.ts'
 import { canOfferCamera } from './scan/camera.ts'
 import { CameraIcon, Scanner } from './scan/Scanner.tsx'
 import {
@@ -45,7 +46,7 @@ import { PlaybackControls } from './solve/PlaybackControls.tsx'
 import { SolveCard } from './solve/SolveCard.tsx'
 import { StepList } from './solve/StepList.tsx'
 import { toFaceletString } from './solver/facelets.ts'
-import { getSolver, solverErrorMessage } from './solver/solver.ts'
+import { getSolver, hasSolver, solverErrorMessage } from './solver/solver.ts'
 import { CubeView } from './view/CubeView.tsx'
 import { cubeAsShown, frontCells } from './view/orientation.ts'
 import './App.css'
@@ -55,18 +56,23 @@ import './solve/solve.css'
 type Solve = SolveStage | { stage: 'playing'; playback: Playback }
 
 /**
- * The page for one cube: paint or scan it, check it, and step through the
- * solution. The page for picking a cube links here.
+ * The page for one puzzle: paint or scan it, check it, and step through the
+ * solution. The page for picking a puzzle links here.
+ *
+ * A Pyraminx can so far only be painted, on a flat map of its four faces:
+ * checking, solving and scanning one are still to come, so its page has no
+ * Scan button and Solve is switched off.
  */
-export function SolverPage({ cube: cubeType = '3x3' }: { cube?: CubeType }) {
-  const puzzle = PUZZLES[cubeType]
+export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
+  const puzzle = PUZZLES[type]
+  const solvable = hasSolver(puzzle)
   const [{ cube, history }, dispatch] = useReducer(
     editorReducer,
     undefined,
     () =>
       initialEditorState(loadCube(localStorage, puzzle) ?? emptyState(puzzle)),
   )
-  const [color, setColor] = useState<Color>('white')
+  const [color, setColor] = useState<Color>(puzzle.colors[0])
   const [settings, setSettings] = useState(loadSettings)
   /** True while reading the cube with the camera, instead of painting it. */
   const [scanning, setScanning] = useState(false)
@@ -112,7 +118,7 @@ export function SolverPage({ cube: cubeType = '3x3' }: { cube?: CubeType }) {
 
   // Start the solver's setup now, so it's ready by the time the cube is painted.
   useEffect(() => {
-    getSolver(puzzle)
+    if (hasSolver(puzzle)) getSolver(puzzle)
   }, [puzzle])
 
   // While playing, start the next turn after a short pause.
@@ -137,7 +143,10 @@ export function SolverPage({ cube: cubeType = '3x3' }: { cube?: CubeType }) {
   )
   /** While scanning: the side facing the user, which the next photo will fill. */
   const scanSide = useMemo(
-    () => (scanning ? frontCells(orientation, puzzle) : undefined),
+    () =>
+      scanning && puzzle.shape === 'cube'
+        ? frontCells(orientation, puzzle)
+        : undefined,
     [scanning, orientation, puzzle],
   )
   const nextMove =
@@ -146,6 +155,7 @@ export function SolverPage({ cube: cubeType = '3x3' }: { cube?: CubeType }) {
       : null
 
   async function handleSolve() {
+    if (!hasSolver(puzzle)) return
     const validation = validateCube(cube)
     if (!validation.valid || validation.solved) {
       setSolve({ cube, status: { stage: 'checked', validation } })
@@ -211,7 +221,7 @@ export function SolverPage({ cube: cubeType = '3x3' }: { cube?: CubeType }) {
               </a>
             )}
           </div>
-          <h1 tabIndex={-1}>{puzzle.name} Cube Solver</h1>
+          <h1 tabIndex={-1}>{pageHeading(puzzle)}</h1>
           <div className="header-side header-side-end">
             <InfoButton />
             <SettingsMenu settings={settings} onChange={changeSettings} />
@@ -259,8 +269,9 @@ export function SolverPage({ cube: cubeType = '3x3' }: { cube?: CubeType }) {
               <SolveStatus status={message} onClose={() => setSolve(null)} />
             ) : (
               <p className="hint">
-                Pick a colour, then tap squares to paint (tap again to clear).
-                Swipe to turn the cube.
+                {puzzle.shape === 'cube'
+                  ? 'Pick a colour, then tap squares to paint (tap again to clear). Swipe to turn the cube.'
+                  : 'Pick a colour, then tap triangles to paint (tap again to clear). The map shows all four faces.'}
               </p>
             )}
           </>
@@ -268,36 +279,47 @@ export function SolverPage({ cube: cubeType = '3x3' }: { cube?: CubeType }) {
 
         {/* Stays in the same place in both modes, so the 3D view isn't rebuilt. */}
         <main className="cube-stage">
-          <CubeView
-            state={shownCube}
-            // No painting while scanning: there's no palette to pick a colour from.
-            onCellTap={
-              scanning
-                ? undefined
-                : (cell) => {
-                    dispatch({ type: 'paint', cell, color })
-                    feel('tap')
-                  }
-            }
-            highlight={
-              validation && !validation.valid ? validation.cells : scanSide
-            }
-            orientation={orientation}
-            onOrientationChange={setOrientation}
-            disabled={status?.stage === 'solving'}
-            held={playback !== null}
-            turn={playback?.turning?.move ?? null}
-            turnDurationMs={turnDurationMs(speed)}
-            onTurnDone={() => {
-              dispatchPlayback({ type: 'turnDone' })
-              const done = playback?.turning?.to
-              if (done !== undefined && done === playback?.moves.length) {
-                feel('solved')
+          {puzzle.shape === 'pyraminx' ? (
+            <PyraminxNet
+              state={shownCube}
+              onCellTap={(cell) => {
+                dispatch({ type: 'paint', cell, color })
+                feel('tap')
+              }}
+              letters={settings.letters}
+            />
+          ) : (
+            <CubeView
+              state={shownCube}
+              // No painting while scanning: there's no palette to pick a colour from.
+              onCellTap={
+                scanning
+                  ? undefined
+                  : (cell) => {
+                      dispatch({ type: 'paint', cell, color })
+                      feel('tap')
+                    }
               }
-            }}
-            hint={nextMove}
-            letters={settings.letters}
-          />
+              highlight={
+                validation && !validation.valid ? validation.cells : scanSide
+              }
+              orientation={orientation}
+              onOrientationChange={setOrientation}
+              disabled={status?.stage === 'solving'}
+              held={playback !== null}
+              turn={playback?.turning?.move ?? null}
+              turnDurationMs={turnDurationMs(speed)}
+              onTurnDone={() => {
+                dispatchPlayback({ type: 'turnDone' })
+                const done = playback?.turning?.to
+                if (done !== undefined && done === playback?.moves.length) {
+                  feel('solved')
+                }
+              }}
+              hint={nextMove}
+              letters={settings.letters}
+            />
+          )}
         </main>
 
         {playback ? (
@@ -318,7 +340,7 @@ export function SolverPage({ cube: cubeType = '3x3' }: { cube?: CubeType }) {
               >
                 Undo
               </button>
-              {puzzle.hasCenters && (
+              {puzzle.shape === 'cube' && puzzle.hasCenters && (
                 <button
                   type="button"
                   title="Paint the six centre squares in the standard colours: white on top, green in front"
@@ -337,7 +359,7 @@ export function SolverPage({ cube: cubeType = '3x3' }: { cube?: CubeType }) {
               </button>
             </nav>
             <div className="main-actions">
-              {canOfferCamera() && (
+              {solvable && canOfferCamera() && (
                 <button
                   type="button"
                   className="scan-button"
@@ -351,14 +373,20 @@ export function SolverPage({ cube: cubeType = '3x3' }: { cube?: CubeType }) {
                   Scan
                 </button>
               )}
-              <button
-                type="button"
-                className="solve-button"
-                onClick={handleSolve}
-                disabled={status?.stage === 'solving'}
-              >
-                {status?.stage === 'solving' ? 'Solving…' : 'Solve'}
-              </button>
+              {solvable ? (
+                <button
+                  type="button"
+                  className="solve-button"
+                  onClick={handleSolve}
+                  disabled={status?.stage === 'solving'}
+                >
+                  {status?.stage === 'solving' ? 'Solving…' : 'Solve'}
+                </button>
+              ) : (
+                <button type="button" className="solve-button" disabled>
+                  Solving a {puzzle.label} is coming soon
+                </button>
+              )}
             </div>
           </>
         )}

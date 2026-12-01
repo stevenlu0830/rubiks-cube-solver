@@ -46,8 +46,8 @@ export const TWISTED_CORNER: CubeState = (() => {
 
 /**
  * Runs before the page loads, as if this cube had been painted on an
- * earlier visit: a 3x3, a 2x2 (24 cells), a 4x4 (96 cells) or a 5x5 (150
- * cells), each saved in its own place.
+ * earlier visit: a 3x3, a 2x2 (24 cells), a 4x4 (96 cells), a 5x5 (150
+ * cells) or a Pyraminx (36), each saved in its own place.
  */
 export function savedCube(cube: CubeState) {
   const key =
@@ -57,6 +57,8 @@ export function savedCube(cube: CubeState) {
         ? 'rubiks-cube-solver/cube-4x4'
         : cube.length === 150
           ? 'rubiks-cube-solver/cube-5x5'
-          : 'rubiks-cube-solver/cube'
+          : cube.length === 36
+            ? 'rubiks-cube-solver/pyraminx'
+            : 'rubiks-cube-solver/cube'
   localStorage.setItem(key, JSON.stringify(cube))
 }

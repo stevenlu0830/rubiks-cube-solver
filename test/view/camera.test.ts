@@ -6,7 +6,7 @@ import {
   PUZZLE_3X3,
   PUZZLE_4X4,
   PUZZLE_5X5,
-  type Puzzle,
+  type CubePuzzle,
 } from '../../src/cube/puzzle.ts'
 import { cellIndex, type Face } from '../../src/cube/state.ts'
 import {
@@ -131,7 +131,7 @@ describe('on a 2x2', () => {
  * and right faces are seen at a slant.
  */
 function stickerWidths(
-  puzzle: Puzzle,
+  puzzle: CubePuzzle,
   face: Face,
   width: number,
   height: number,
@@ -209,7 +209,7 @@ describe('on a 4x4', () => {
   )
 
   it('moves the camera further back than for a 3x3, so the cube looks as big', () => {
-    const fit = (puzzle: Puzzle) =>
+    const fit = (puzzle: CubePuzzle) =>
       fitCameraDistance(
         CAMERA_DIRECTION,
         CAMERA_FOV,
@@ -265,7 +265,7 @@ describe('on a 5x5', () => {
   )
 
   it('moves the camera further back than for a 4x4, so the cube looks as big', () => {
-    const fit = (puzzle: Puzzle) =>
+    const fit = (puzzle: CubePuzzle) =>
       fitCameraDistance(
         CAMERA_DIRECTION,
         CAMERA_FOV,

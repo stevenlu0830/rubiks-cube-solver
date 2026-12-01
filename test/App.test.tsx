@@ -67,6 +67,16 @@ describe('App', () => {
     expect(document.title).toBe("2x2 · Rubik's Cube Solver")
   })
 
+  it('opens the Pyraminx at #/pyraminx, with its map instead of a 3D cube', () => {
+    history.replaceState(null, '', '/#/pyraminx')
+    render(<App />)
+    expect(heading('Pyraminx Solver')).toBeInTheDocument()
+    expect(document.title).toBe("Pyraminx · Rubik's Cube Solver")
+    expect(
+      screen.getByRole('group', { name: 'Map of all four faces' }),
+    ).toBeInTheDocument()
+  })
+
   it('keeps the 2x2 and 3x3 apart when switching between them', async () => {
     history.replaceState(null, '', '/#/3x3')
     render(<App />)

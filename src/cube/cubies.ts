@@ -7,11 +7,11 @@ import {
   type Vec3,
 } from './geometry.ts'
 import {
-  perPuzzle,
+  perCube,
   PUZZLE_3X3,
   PUZZLE_4X4,
-  puzzleOf,
-  type Puzzle,
+  cubeOf,
+  type CubePuzzle,
 } from './puzzle.ts'
 import {
   cellIndex,
@@ -82,7 +82,7 @@ export interface CubieCube {
 }
 
 /** The cell indexes of each slot's stickers, in the order its name lists faces. */
-function slotCells(name: string, puzzle: Puzzle): number[] {
+function slotCells(name: string, puzzle: CubePuzzle): number[] {
   const faces = [...name] as Face[]
   // The slot's cubie is in the outer layer of each face it touches.
   const outer = outerLayer(puzzle)
@@ -100,7 +100,7 @@ function slotCells(name: string, puzzle: Puzzle): number[] {
 }
 
 /** Each corner slot's cells, for any cube. */
-export const cornerCellsOf = perPuzzle((puzzle) =>
+export const cornerCellsOf = perCube((puzzle) =>
   CORNERS.map((name) => slotCells(name, puzzle)),
 )
 
@@ -110,7 +110,7 @@ export const cornerCellsOf = perPuzzle((puzzle) =>
  * and flip exactly as a 3x3's edges do. A 2x2 has no edges, and a 4x4's are
  * two pieces each with no middle one (see wingCellsOf), so both have none.
  */
-export const edgeCellsOf = perPuzzle((puzzle): readonly number[][] =>
+export const edgeCellsOf = perCube((puzzle): readonly number[][] =>
   puzzle.size % 2 === 1 && puzzle.size > 1
     ? EDGES.map((name) => slotCells(name, puzzle))
     : [],
@@ -128,7 +128,7 @@ export const EDGE_CELLS: readonly number[][] = edgeCellsOf(PUZZLE_3X3)
  * nine in the middle of each face, of which only the middle one stays put;
  * a 2x2 has none.
  */
-export const centreCellsOf = perPuzzle((puzzle): readonly number[] => {
+export const centreCellsOf = perCube((puzzle): readonly number[] => {
   const stickers = stickersOf(puzzle)
   const onCubie = new Map<string, number>()
   for (const { position } of stickers) {
@@ -169,7 +169,7 @@ export interface CentreRing {
  *   in one can never reach the other's places.
  * - A 2x2 has no centres, and a 3x3's never move, so neither has a ring.
  */
-export const centreRingsOf = perPuzzle((puzzle): readonly CentreRing[] => {
+export const centreRingsOf = perCube((puzzle): readonly CentreRing[] => {
   const outer = outerLayer(puzzle)
   const rings = new Map<CentreRingKind, number[]>()
   for (const face of FACES) {
@@ -204,7 +204,7 @@ export const centreRingsOf = perPuzzle((puzzle): readonly CentreRing[] => {
  * the white–green edge has one piece reading white then green, and the
  * other green then white.
  */
-export const wingCellsOf = perPuzzle(
+export const wingCellsOf = perCube(
   (puzzle): readonly (readonly [number, number])[] =>
     puzzle.size < 4 ? [] : EDGES.flatMap((name) => wingsOnEdge(name, puzzle)),
 )
@@ -215,7 +215,7 @@ export const WING_CELLS = wingCellsOf(PUZZLE_4X4)
 /** The two outer edge pieces of one edge, either side of its middle (see wingCellsOf). */
 function wingsOnEdge(
   name: (typeof EDGES)[number],
-  puzzle: Puzzle,
+  puzzle: CubePuzzle,
 ): (readonly [number, number])[] {
   const outer = outerLayer(puzzle)
   const [a, b] = ([...name] as Face[]).map(faceNormal)
@@ -247,7 +247,7 @@ function wingsOnEdge(
  * different colours.
  */
 export function wingsOf(cube: CubeState): number[] {
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   const cells = wingCellsOf(puzzle)
   const scheme = faceColorsOf(cube)
   if (scheme === null) return cells.map(() => -1)
@@ -265,7 +265,7 @@ export function wingsOf(cube: CubeState): number[] {
  * Each outer edge piece by the faces its two colours belong on, in order,
  * as "UF": worked out once, as scanning checks thousands of cubes in a row.
  */
-const wingPieces = perPuzzle((puzzle) => {
+const wingPieces = perCube((puzzle) => {
   const solved = FACES.flatMap((face) =>
     Array<Face>(puzzle.cellsPerFace).fill(face),
   )
@@ -294,7 +294,7 @@ export function solvedCubies(): CubieCube {
  * order round each corner, which is the same however it's held.
  */
 export function faceColorsOf(state: CubeState): ColorScheme | null {
-  const puzzle = puzzleOf(state)
+  const puzzle = cubeOf(state)
   if (!puzzle.hasCenters) return STANDARD_SCHEME
   const scheme: Partial<Record<Face, Color>> = {}
   for (const face of FACES) {
@@ -320,7 +320,7 @@ export function toCubies(state: CubeState): CubieCube | null {
   if (state.some((cell) => cell === null)) return null
   const faceOfColor = new Map(FACES.map((face) => [scheme[face], face]))
   const faceAt = (cell: number) => faceOfColor.get(state[cell]!)!
-  const puzzle = puzzleOf(state)
+  const puzzle = cubeOf(state)
 
   const cp: number[] = []
   const co: number[] = []

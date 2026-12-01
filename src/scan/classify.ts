@@ -9,7 +9,7 @@
  * what its colours look like.
  */
 
-import { puzzleOfSide, type Puzzle } from '../cube/puzzle.ts'
+import { cubeOfSide, type CubePuzzle } from '../cube/puzzle.ts'
 import { centerOf, COLORS, type Color } from '../cube/state.ts'
 import { cheapestAssignment } from './assign.ts'
 import { chroma, rgbToLab, type Lab } from './colorSpace.ts'
@@ -171,7 +171,7 @@ export function classifySides(
   const picked = sides.map((side, i) =>
     side.map((_, n) => fixed[i]?.[n] ?? null),
   )
-  const puzzle = puzzleOfSide(sides[0])
+  const puzzle = cubeOfSide(sides[0])
   return puzzle.name === '3x3'
     ? classifyByCenters(sides, picked, start, puzzle)
     : classifyBySquares(sides, picked, start, puzzle)
@@ -205,7 +205,7 @@ function classifyByCenters(
   sides: readonly (readonly Lab[])[],
   picked: readonly (readonly (Color | null)[])[],
   start: References,
-  puzzle: Puzzle,
+  puzzle: CubePuzzle,
 ): Classified[][] {
   const middle = centerOf(puzzle)
   const centerColors = centerColorsOf(sides, picked, start, middle)
@@ -272,7 +272,7 @@ function classifyBySquares(
   sides: readonly (readonly Lab[])[],
   picked: readonly (readonly (Color | null)[])[],
   start: References,
-  puzzle: Puzzle,
+  puzzle: CubePuzzle,
 ): Classified[][] {
   const given: (Classified | null)[][] = picked.map((side) =>
     side.map((color) => color && { color, unsure: false }),

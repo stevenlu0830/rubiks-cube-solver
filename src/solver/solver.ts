@@ -1,4 +1,9 @@
-import { PUZZLE_3X3, type CubeType, type Puzzle } from '../cube/puzzle.ts'
+import {
+  PUZZLE_3X3,
+  type CubePuzzle,
+  type CubeType,
+  type Puzzle,
+} from '../cube/puzzle.ts'
 import type { SolveRequest, Solution, SolverMessage } from './protocol.ts'
 
 /**
@@ -153,11 +158,19 @@ export function createSolver(
 const shared = new Map<CubeType, Solver>()
 
 /**
+ * True for a puzzle the app can solve: every cube. Solving a Pyraminx is
+ * still to come, so its page has no Solve or Scan yet.
+ */
+export function hasSolver(puzzle: Puzzle): puzzle is CubePuzzle {
+  return puzzle.shape === 'cube'
+}
+
+/**
  * The app's one solver for each cube, started on first use. A cube's page
  * asks for it as soon as it opens, so the setup is usually done before the
  * user finishes painting.
  */
-export function getSolver(puzzle: Puzzle = PUZZLE_3X3): Solver {
+export function getSolver(puzzle: CubePuzzle = PUZZLE_3X3): Solver {
   if (!shared.has(puzzle.name)) {
     shared.set(puzzle.name, createSolver(START_WORKER[puzzle.name]))
   }

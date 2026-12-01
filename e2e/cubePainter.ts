@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { PerspectiveCamera, Quaternion, Vector3 } from 'three'
 import { stickersOf } from '../src/cube/geometry.ts'
-import { PUZZLE_3X3, type Puzzle } from '../src/cube/puzzle.ts'
+import { PUZZLE_3X3, type CubePuzzle } from '../src/cube/puzzle.ts'
 import { COLORS, type CubeState } from '../src/cube/state.ts'
 import {
   CAMERA_DIRECTION,
@@ -31,9 +31,9 @@ export class CubePainter {
   /** How the cube is turned on screen right now. */
   orientation = new Quaternion()
   private readonly page: Page
-  private readonly puzzle: Puzzle
+  private readonly puzzle: CubePuzzle
 
-  constructor(page: Page, puzzle: Puzzle = PUZZLE_3X3) {
+  constructor(page: Page, puzzle: CubePuzzle = PUZZLE_3X3) {
     this.page = page
     this.puzzle = puzzle
   }

@@ -1,6 +1,6 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { stickersOf } from '../cube/geometry.ts'
-import { perPuzzle, PUZZLE_3X3, type Puzzle } from '../cube/puzzle.ts'
+import { perCube, PUZZLE_3X3, type CubePuzzle } from '../cube/puzzle.ts'
 
 /**
  * Where every part of the 3D cube goes, kept apart from the React components
@@ -48,7 +48,7 @@ export interface CubieLayout {
 /** A flat sticker's own centre line, before it's turned into place. */
 const SPIN_AXIS = new Vector3(0, 0, 1)
 
-function stickerLayout(cell: number, puzzle: Puzzle): StickerLayout {
+function stickerLayout(cell: number, puzzle: CubePuzzle): StickerLayout {
   const { normal, up } = stickersOf(puzzle)[cell]
   const n = new Vector3(...normal)
   const u = new Vector3(...up)
@@ -85,7 +85,7 @@ function stickerLayout(cell: number, puzzle: Puzzle): StickerLayout {
  * middle are skipped), 98 on a 5x5 (the 27 hidden in the middle are
  * skipped).
  */
-export const cubiesOf = perPuzzle((puzzle): readonly CubieLayout[] => {
+export const cubiesOf = perCube((puzzle): readonly CubieLayout[] => {
   const byPosition = new Map<string, CubieLayout>()
   stickersOf(puzzle).forEach(({ position }, cell) => {
     const key = position.join()

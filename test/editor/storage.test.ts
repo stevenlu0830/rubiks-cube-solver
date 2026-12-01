@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { PUZZLE_2X2, PUZZLE_4X4, PUZZLE_5X5 } from '../../src/cube/puzzle.ts'
+import {
+  PUZZLE_2X2,
+  PUZZLE_4X4,
+  PUZZLE_5X5,
+  PYRAMINX,
+} from '../../src/cube/puzzle.ts'
 import {
   emptyState,
   solvedState,
   STANDARD_SCHEME,
 } from '../../src/cube/state.ts'
 import { loadCube, saveCube } from '../../src/editor/storage.ts'
+import { solvedPyraminx } from '../../src/pyraminx/pyraminx.ts'
 
 const KEY = 'rubiks-cube-solver/cube'
 
@@ -158,5 +164,49 @@ describe('saving and loading a 5x5', () => {
       JSON.stringify(emptyState(PUZZLE_4X4)),
     )
     expect(loadCube(localStorage, PUZZLE_5X5)).toBeNull()
+  })
+})
+
+describe('saving and loading a Pyraminx', () => {
+  beforeEach(() => localStorage.clear())
+  const pyraminx = () => {
+    const cells = [...solvedPyraminx()]
+    cells[20] = null
+    return cells
+  }
+
+  it('gets back exactly what was saved', () => {
+    saveCube(pyraminx())
+    expect(loadCube(localStorage, PYRAMINX)).toEqual(pyraminx())
+  })
+
+  it('keeps it in its own place, apart from every cube', () => {
+    const threeByThree = [...solvedState()]
+    const fiveByFive = [...solvedState(STANDARD_SCHEME, PUZZLE_5X5)]
+    saveCube(threeByThree)
+    saveCube(fiveByFive)
+    saveCube(pyraminx())
+    expect(loadCube()).toEqual(threeByThree)
+    expect(loadCube(localStorage, PUZZLE_5X5)).toEqual(fiveByFive)
+    expect(loadCube(localStorage, PYRAMINX)).toEqual(pyraminx())
+    expect(localStorage.getItem('rubiks-cube-solver/pyraminx')).toBe(
+      JSON.stringify(pyraminx()),
+    )
+  })
+
+  it('starts blank with nothing saved, or something saved that is not 36 cells', () => {
+    expect(loadCube(localStorage, PYRAMINX)).toBeNull()
+    localStorage.setItem(
+      'rubiks-cube-solver/pyraminx',
+      JSON.stringify(emptyState(PUZZLE_2X2)),
+    )
+    expect(loadCube(localStorage, PYRAMINX)).toBeNull()
+  })
+
+  it('ignores a saved Pyraminx with a colour it has no stickers in', () => {
+    const cells = [...pyraminx()]
+    cells[0] = 'white'
+    localStorage.setItem('rubiks-cube-solver/pyraminx', JSON.stringify(cells))
+    expect(loadCube(localStorage, PYRAMINX)).toBeNull()
   })
 })

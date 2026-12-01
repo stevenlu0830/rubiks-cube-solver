@@ -57,6 +57,30 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectNoProblems(page)
     })
 
+    test('the Pyraminx painting screen, part-painted, with letters on', async ({
+      page,
+    }) => {
+      await page.goto('./#/pyraminx')
+      await expect(
+        page.getByRole('button', { name: 'yellow, 0/9' }),
+      ).toBeVisible()
+      await expectNoProblems(page)
+      await page
+        .getByRole('button', {
+          name: 'front face, row 1, triangle 1, not painted',
+        })
+        .click()
+      await page.getByRole('button', { name: 'Settings' }).click()
+      await page.getByRole('checkbox', { name: /^Letters on stickers/ }).check()
+      await page.keyboard.press('Escape')
+      await expect(
+        page.getByRole('button', {
+          name: 'front face, row 1, triangle 1, yellow',
+        }),
+      ).toBeVisible()
+      await expectNoProblems(page)
+    })
+
     test('the 2x2 painting screen, its messages, the settings menu and the About window', async ({
       page,
     }) => {

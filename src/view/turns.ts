@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { faceNormal, layerFrom, type Vec3 } from '../cube/geometry.ts'
 import { turnedLayers, type Move } from '../cube/moves.ts'
-import { PUZZLE_3X3, type Puzzle } from '../cube/puzzle.ts'
+import { PUZZLE_3X3, type CubePuzzle } from '../cube/puzzle.ts'
 
 /**
  * How to animate a turn: which pieces move, and how they rotate. The
@@ -19,7 +19,7 @@ import { PUZZLE_3X3, type Puzzle } from '../cube/puzzle.ts'
 export function isInTurningLayer(
   position: Vec3,
   move: Move,
-  puzzle: Puzzle = PUZZLE_3X3,
+  puzzle: CubePuzzle = PUZZLE_3X3,
 ): boolean {
   const { face, layers } = turnedLayers(move, puzzle)
   return layers.includes(layerFrom(face, position, puzzle))

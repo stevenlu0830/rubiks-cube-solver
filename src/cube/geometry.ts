@@ -1,4 +1,4 @@
-import { perPuzzle, PUZZLE_3X3, type Puzzle } from './puzzle.ts'
+import { perCube, PUZZLE_3X3, type CubePuzzle } from './puzzle.ts'
 import { FACES, type Face } from './state.ts'
 
 /**
@@ -47,7 +47,7 @@ export function faceNormal(face: Face): Vec3 {
  * 0.5 on a 2x2, 1.5 on a 4x4, 2 on a 5x5. A face turn moves the cubies this far out
  * along its normal.
  */
-export function outerLayer(puzzle: Puzzle): number {
+export function outerLayer(puzzle: CubePuzzle): number {
   return (puzzle.size - 1) / 2
 }
 
@@ -56,12 +56,16 @@ export function outerLayer(puzzle: Puzzle): number {
  * is the layer touching that face, 1 the one behind it, and so on up to
  * size - 1, the layer touching the opposite face.
  */
-export function layerFrom(face: Face, position: Vec3, puzzle: Puzzle): number {
+export function layerFrom(
+  face: Face,
+  position: Vec3,
+  puzzle: CubePuzzle,
+): number {
   return outerLayer(puzzle) - dot(position, faceNormal(face))
 }
 
 /** stickersOf(puzzle)[i] is where cell i sits; same indexing as CubeState. */
-export const stickersOf = perPuzzle((puzzle): readonly Sticker[] => {
+export const stickersOf = perCube((puzzle): readonly Sticker[] => {
   const { size, cellsPerFace } = puzzle
   const outer = outerLayer(puzzle)
   return FACES.flatMap((face) => {
@@ -85,7 +89,7 @@ export const STICKERS: readonly Sticker[] = stickersOf(PUZZLE_3X3)
 
 const stickerKey = (position: Vec3, normal: Vec3) => `${position}|${normal}`
 
-const indexBySticker = perPuzzle(
+const indexBySticker = perCube(
   (puzzle) =>
     new Map(
       stickersOf(puzzle).map(({ position, normal }, i) => [
@@ -99,7 +103,7 @@ const indexBySticker = perPuzzle(
 export function stickerIndexAt(
   position: Vec3,
   normal: Vec3,
-  puzzle: Puzzle = PUZZLE_3X3,
+  puzzle: CubePuzzle = PUZZLE_3X3,
 ): number {
   const index = indexBySticker(puzzle).get(stickerKey(position, normal))
   if (index === undefined) {

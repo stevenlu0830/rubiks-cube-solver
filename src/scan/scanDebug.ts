@@ -5,7 +5,7 @@
  * kept as test data. See test/scan/test-photos/README.md.
  */
 
-import { puzzleOfSide, type CubeType } from '../cube/puzzle.ts'
+import { cubeOfSide, type CubeType } from '../cube/puzzle.ts'
 import { FACES, type Color, type Face } from '../cube/state.ts'
 import { classifySides, type Classified } from './classify.ts'
 import { rgbToLab, type Rgb } from './colorSpace.ts'
@@ -60,7 +60,7 @@ export function recordScan(
   for (const face of FACES) {
     const side = sides[face]
     if (!side) continue
-    cube = puzzleOfSide(side.cells).name
+    cube = cubeOfSide(side.cells).name
     recorded[face] = {
       rgb: [...side.rgb],
       colors: side.cells.map((cell) => named.get(cell)!.color),

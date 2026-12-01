@@ -1,5 +1,5 @@
 import { turnedLayers, type Move } from '../cube/moves.ts'
-import { perPuzzle, PUZZLE_3X3, type Puzzle } from '../cube/puzzle.ts'
+import { perCube, PUZZLE_3X3, type CubePuzzle } from '../cube/puzzle.ts'
 import { cellIndex, FACES, type Face } from '../cube/state.ts'
 
 /**
@@ -40,7 +40,7 @@ export interface LayerGuide {
  * Each face's guide line, `depth` layers in from that face (0 is the face
  * itself), for each size of cube.
  */
-const guideLinesOf = perPuzzle(
+const guideLinesOf = perCube(
   (
     puzzle,
   ): Record<
@@ -95,7 +95,7 @@ const guideLinesOf = perPuzzle(
 )
 
 /** Each face turn's guide, for each size of cube. */
-export const turnGuidesOf = perPuzzle((puzzle): Record<Face, TurnGuide> => {
+export const turnGuidesOf = perCube((puzzle): Record<Face, TurnGuide> => {
   const guides: Partial<Record<Face, TurnGuide>> = {}
   for (const face of FACES) {
     const { face: on, direction, line } = guideLinesOf(puzzle)[face]
@@ -110,7 +110,7 @@ export const TURN_GUIDES: Record<Face, TurnGuide> = turnGuidesOf(PUZZLE_3X3)
 /** The guide for any turn but a whole-cube one: a line of cells for each layer it turns. */
 export function layerGuideOf(
   move: Move,
-  puzzle: Puzzle = PUZZLE_3X3,
+  puzzle: CubePuzzle = PUZZLE_3X3,
 ): LayerGuide {
   if (/^[xyz]/.test(move)) throw new Error(`${move} turns the whole cube`)
   const { face, layers } = turnedLayers(move, puzzle)

@@ -10,7 +10,7 @@ import {
   wingCellsOf,
   wingsOf,
 } from './cubies.ts'
-import { puzzleOf } from './puzzle.ts'
+import { cubeOf } from './puzzle.ts'
 import {
   centerCell,
   colorCounts,
@@ -86,7 +86,7 @@ const OPPOSITE: Record<Face, Face> = {
 }
 
 export function validateCube(cube: CubeState): Validation {
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   const fail = (
     problem: Problem,
     message: string,

@@ -5,7 +5,7 @@ import {
   stickerIndexAt,
   stickersOf,
 } from '../cube/geometry.ts'
-import { perPuzzle, PUZZLE_3X3, puzzleOf, type Puzzle } from '../cube/puzzle.ts'
+import { perCube, PUZZLE_3X3, cubeOf, type CubePuzzle } from '../cube/puzzle.ts'
 import { cellIndex, FACES, type Face } from '../cube/state.ts'
 import type { SwipeDirection } from './gestures.ts'
 
@@ -108,13 +108,13 @@ export function screenSideOf(orientation: Quaternion, face: Face): ScreenSide {
  * on top right now, F4 whatever centre faces them, and so on. The solver is
  * given the cube this way, so its moves (R, U, …) mean the sides the user
  * actually sees, and the user can hold their real cube the same way. Works
- * for any cube (see puzzleOf).
+ * for any cube (see cubeOf).
  */
 export function cubeAsShown<T>(
   cube: readonly T[],
   orientation: Quaternion,
 ): T[] {
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   const turnBack = orientation.clone().invert()
   return stickersOf(puzzle).map(({ position, normal }) => {
     // Turn this spot on the screen back to where it is on the unturned cube.
@@ -131,7 +131,7 @@ export function cubeAsShown<T>(
 }
 
 /** Each cell's own number: cubeAsShown on these says which cell shows where. */
-const cellNumbers = perPuzzle((puzzle) =>
+const cellNumbers = perCube((puzzle) =>
   Array.from({ length: puzzle.cellCount }, (_, cell) => cell),
 )
 
@@ -142,7 +142,7 @@ const cellNumbers = perPuzzle((puzzle) =>
  */
 export function frontCells(
   orientation: Quaternion,
-  puzzle: Puzzle = PUZZLE_3X3,
+  puzzle: CubePuzzle = PUZZLE_3X3,
 ): number[] {
   return cubeAsShown(cellNumbers(puzzle), orientation).slice(
     cellIndex('F', 0, puzzle),

@@ -1,7 +1,7 @@
 import { Matrix4, Quaternion, Vector3 } from 'three'
 import { stickersOf } from '../cube/geometry.ts'
 import type { Move } from '../cube/moves.ts'
-import { PUZZLE_3X3, type Puzzle } from '../cube/puzzle.ts'
+import { PUZZLE_3X3, type CubePuzzle } from '../cube/puzzle.ts'
 import { layerGuideOf } from '../solve/moveGuide.ts'
 import { CUBIE_SIZE } from './layout.ts'
 
@@ -24,7 +24,7 @@ export interface ArrowPlacement {
  */
 export function arrowPlacements(
   move: Move,
-  puzzle: Puzzle = PUZZLE_3X3,
+  puzzle: CubePuzzle = PUZZLE_3X3,
 ): ArrowPlacement[] {
   const stickers = stickersOf(puzzle)
   return layerGuideOf(move, puzzle).lines.map((line) => {

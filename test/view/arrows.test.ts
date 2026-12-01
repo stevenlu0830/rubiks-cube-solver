@@ -11,10 +11,10 @@ import {
 } from '../../src/solve/moveGuide.ts'
 import { arrowPlacements } from '../../src/view/arrows.ts'
 import type { Move } from '../../src/cube/moves.ts'
-import type { Puzzle } from '../../src/cube/puzzle.ts'
+import type { CubePuzzle } from '../../src/cube/puzzle.ts'
 
 /** The one arrow a face turn has. */
-const arrowPlacement = (move: Move, puzzle?: Puzzle) => {
+const arrowPlacement = (move: Move, puzzle?: CubePuzzle) => {
   const placements = arrowPlacements(move, puzzle)
   expect(placements).toHaveLength(1)
   return placements[0]

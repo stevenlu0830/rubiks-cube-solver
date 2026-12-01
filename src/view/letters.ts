@@ -1,6 +1,6 @@
 import { Quaternion, Vector3 } from 'three'
 import { stickersOf } from '../cube/geometry.ts'
-import { PUZZLE_3X3, type Puzzle } from '../cube/puzzle.ts'
+import { PUZZLE_3X3, type CubePuzzle } from '../cube/puzzle.ts'
 import { SCREEN_UP } from './camera.ts'
 
 /**
@@ -18,7 +18,7 @@ import { SCREEN_UP } from './camera.ts'
  */
 export function letterSpins(
   orientation: Quaternion,
-  puzzle: Puzzle = PUZZLE_3X3,
+  puzzle: CubePuzzle = PUZZLE_3X3,
 ): number[] {
   return stickersOf(puzzle).map(({ normal, up }) => {
     const n = new Vector3(...normal)

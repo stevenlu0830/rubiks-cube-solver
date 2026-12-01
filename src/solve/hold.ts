@@ -1,5 +1,5 @@
 import { cornerCellsOf, CORNERS } from '../cube/cubies.ts'
-import { puzzleOf } from '../cube/puzzle.ts'
+import { cubeOf } from '../cube/puzzle.ts'
 import { centerCell, type Color, type CubeState } from '../cube/state.ts'
 
 /**
@@ -25,7 +25,7 @@ export type Hold =
 
 /** How to hold this cube (fully painted, as shown on screen) while solving it. */
 export function holdFor(cube: CubeState): Hold {
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   if (puzzle.hasCenters) {
     return {
       by: 'centres',

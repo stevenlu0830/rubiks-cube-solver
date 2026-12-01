@@ -1,5 +1,5 @@
 import { edgeCellsOf, EDGES, wingCellsOf } from '../cube/cubies.ts'
-import { puzzleOf } from '../cube/puzzle.ts'
+import { cubeOf } from '../cube/puzzle.ts'
 import {
   cellIndex,
   type Color,
@@ -26,7 +26,7 @@ export const STAGE_NAMES: Readonly<Record<StageName, string>> = {
  * are that colour: 4 on a 4x4, 9 on a 5x5.
  */
 export function centreColor(cube: CubeState, face: Face): Color {
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   return cube[cellIndex(face, puzzle.size + 1, puzzle)]!
 }
 
@@ -39,7 +39,7 @@ export function centreColor(cube: CubeState, face: Face): Color {
  * no edge looks like that, as on any 4x4 (which has no middle pieces).
  */
 export function swappedEdge(cube: CubeState): (typeof EDGES)[number] | null {
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   const middles = edgeCellsOf(puzzle)
   const outers = wingCellsOf(puzzle)
   const faceOf = (cell: number) => Math.floor(cell / puzzle.cellsPerFace)

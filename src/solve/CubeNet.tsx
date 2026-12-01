@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react'
 import { cellIndex, FACES, type CubeState, type Face } from '../cube/state.ts'
-import { usePuzzle } from '../puzzleContext.ts'
+import { useCubePuzzle } from '../puzzleContext.ts'
 import { STICKER_COLORS } from '../view/colors.ts'
 
 /** Where each face sits in the unfolded cube (row, column), as drawn in cube/state.ts. */
@@ -24,7 +24,7 @@ interface CubeNetProps {
  * the 3D view) can be seen too.
  */
 export function CubeNet({ state, activeFace }: CubeNetProps) {
-  const puzzle = usePuzzle()
+  const puzzle = useCubePuzzle()
   return (
     <div
       className="cube-net"

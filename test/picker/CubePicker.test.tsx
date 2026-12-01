@@ -1,13 +1,19 @@
 import { render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { PUZZLE_2X2, PUZZLE_4X4, PUZZLE_5X5 } from '../../src/cube/puzzle.ts'
+import {
+  PUZZLE_2X2,
+  PUZZLE_4X4,
+  PUZZLE_5X5,
+  PYRAMINX,
+} from '../../src/cube/puzzle.ts'
 import {
   emptyState,
   solvedState,
   STANDARD_SCHEME,
 } from '../../src/cube/state.ts'
-import { saveCube } from '../../src/editor/storage.ts'
+import { loadCube, saveCube } from '../../src/editor/storage.ts'
 import { CubePicker } from '../../src/picker/CubePicker.tsx'
+import { solvedPyraminx } from '../../src/pyraminx/pyraminx.ts'
 
 const card = (name: string) =>
   screen
@@ -17,15 +23,23 @@ const card = (name: string) =>
 describe('CubePicker', () => {
   beforeEach(() => localStorage.clear())
 
-  it('asks which cube, and offers the 2x2, 3x3, 4x4 and 5x5', () => {
+  it('asks which puzzle, and offers the 2x2, 3x3, 4x4, 5x5 and Pyraminx', () => {
     render(<CubePicker />)
     expect(
       screen.getByRole('heading', { name: "Rubik's Cube Solver" }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'Which cube are you solving?' }),
+      screen.getByRole('heading', { name: 'Which puzzle are you solving?' }),
     ).toBeInTheDocument()
-    expect(screen.getAllByRole('listitem')).toHaveLength(4)
+    expect(
+      screen.getAllByRole('listitem').map((item) => item.textContent),
+    ).toEqual([
+      '2x2The pocket cube›',
+      "3x3The classic Rubik's cube›",
+      '4x4Four layers, no fixed centres›',
+      '5x5Five layers, fixed centres›',
+      'PyraminxThe triangular pyramidComing soon›',
+    ])
   })
 
   it('links each cube to its solver', () => {
@@ -42,7 +56,24 @@ describe('CubePicker', () => {
     const fiveByFive = within(card('5x5')).getByRole('link')
     expect(fiveByFive).toHaveAttribute('href', '#/5x5')
     expect(fiveByFive).toHaveTextContent('5x5Five layers, fixed centres')
-    expect(screen.queryByText('Coming soon')).toBeNull()
+  })
+
+  it('links the Pyraminx to its page, marked Coming soon, as it can only be painted so far', () => {
+    render(<CubePicker />)
+    const pyraminx = within(card('Pyraminx')).getByRole('link')
+    expect(pyraminx).toHaveAttribute('href', '#/pyraminx')
+    expect(pyraminx).toHaveTextContent(
+      'PyraminxThe triangular pyramidComing soon',
+    )
+    expect(screen.getAllByText('Coming soon')).toHaveLength(1)
+  })
+
+  it('keeps saying Coming soon for a part-painted Pyraminx', () => {
+    saveCube(solvedPyraminx())
+    render(<CubePicker />)
+    expect(card('Pyraminx')).toHaveTextContent('Coming soon')
+    expect(card('Pyraminx')).not.toHaveTextContent('In progress')
+    expect(loadCube(localStorage, PYRAMINX)).not.toBeNull()
   })
 
   it('says when a 5x5 is part-painted and saved', () => {

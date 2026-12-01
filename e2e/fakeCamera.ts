@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { Quaternion } from 'three'
-import { puzzleOf } from '../src/cube/puzzle.ts'
+import { cubeOf } from '../src/cube/puzzle.ts'
 import type { CubeState } from '../src/cube/state.ts'
 import { turnCells } from '../src/scan/turnedSides.ts'
 import { shownPart, type Rect } from '../src/scan/viewfinder.ts'
@@ -175,7 +175,7 @@ export async function scanEverySide(
   cube: CubeState,
   { firstSideTurned = 0 }: { firstSideTurned?: number } = {},
 ) {
-  const puzzle = puzzleOf(cube)
+  const puzzle = cubeOf(cube)
   let holding = new Quaternion()
   for (let side = 1; side <= 6; side++) {
     const colors = frontCells(holding, puzzle).map(

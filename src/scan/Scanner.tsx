@@ -10,7 +10,7 @@ import {
   type Ref,
 } from 'react'
 import type { Quaternion } from 'three'
-import type { Puzzle } from '../cube/puzzle.ts'
+import type { CubePuzzle } from '../cube/puzzle.ts'
 import {
   centerOf,
   colorCounts,
@@ -20,7 +20,7 @@ import {
   type Face,
 } from '../cube/state.ts'
 import { Palette } from '../editor/Palette.tsx'
-import { usePuzzle } from '../puzzleContext.ts'
+import { useCubePuzzle } from '../puzzleContext.ts'
 import { CubeNet } from '../solve/CubeNet.tsx'
 import { COLOR_LETTERS, LETTER_INK, STICKER_COLORS } from '../view/colors.ts'
 import type { SwipeDirection } from '../view/gestures.ts'
@@ -85,7 +85,7 @@ function byRowAndColumn(size: number): string[] {
  * The squares of a side, by name, for screen readers: a 3x3's 9, a 2x2's
  * 4, a 4x4's 16 or a 5x5's 25 (see byRowAndColumn).
  */
-const SQUARE_NAMES: Record<Puzzle['size'], readonly string[]> = {
+const SQUARE_NAMES: Record<CubePuzzle['size'], readonly string[]> = {
   3: [
     'top left',
     'top',
@@ -155,7 +155,7 @@ export function Scanner({
   letters = false,
   autoPhoto = false,
 }: ScannerProps) {
-  const puzzle = usePuzzle()
+  const puzzle = useCubePuzzle()
   const squareNames = SQUARE_NAMES[puzzle.size]
   const visible = usePageVisible()
   // Try again bumps this: a new key starts a new CameraView, so a fresh camera.

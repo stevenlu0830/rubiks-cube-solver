@@ -10,10 +10,10 @@ import {
 } from 'react'
 import { Quaternion, Vector2, type Group, type PerspectiveCamera } from 'three'
 import type { Move } from '../cube/moves.ts'
-import type { Puzzle } from '../cube/puzzle.ts'
+import type { CubePuzzle } from '../cube/puzzle.ts'
 import type { CubeState } from '../cube/state.ts'
 import { canDraw3D } from '../device/webgl.ts'
-import { usePuzzle } from '../puzzleContext.ts'
+import { useCubePuzzle } from '../puzzleContext.ts'
 import { arrowPlacements } from './arrows.ts'
 import {
   CAMERA_DIRECTION,
@@ -87,7 +87,7 @@ interface CubeViewProps {
 export function CubeView(props: CubeViewProps) {
   // Read here and handed down, rather than read inside the 3D scene: the
   // scene is drawn by a separate React renderer (React Three Fiber).
-  const puzzle = usePuzzle()
+  const puzzle = useCubePuzzle()
   if (!canDraw3D()) {
     return (
       <p className="no-3d" role="alert">
@@ -129,7 +129,7 @@ function TurnableCube({
   hint = null,
   letters = false,
   puzzle,
-}: CubeViewProps & { puzzle: Puzzle }) {
+}: CubeViewProps & { puzzle: CubePuzzle }) {
   const cube = useRef<Group>(null!)
   const highlighted = useMemo(() => new Set(highlight), [highlight])
   const canvas = useThree((s) => s.gl.domElement)
@@ -261,7 +261,7 @@ function TurnableCube({
 }
 
 interface CubiesProps {
-  puzzle: Puzzle
+  puzzle: CubePuzzle
   state: CubeState
   highlighted: ReadonlySet<number>
   /** With letters on: how far to spin each cell's sticker so its letter is upright. */
@@ -407,7 +407,7 @@ function sameCubie(before: CubieProps, after: CubieProps): boolean {
 }
 
 /** Arrows lying on the cube, showing which way the next turn goes. */
-function TurnArrow({ move, puzzle }: { move: Move; puzzle: Puzzle }) {
+function TurnArrow({ move, puzzle }: { move: Move; puzzle: CubePuzzle }) {
   const placements = useMemo(
     () => arrowPlacements(move, puzzle),
     [move, puzzle],
@@ -429,7 +429,7 @@ function TurnArrow({ move, puzzle }: { move: Move; puzzle: Puzzle }) {
 }
 
 /** Moves the camera back just far enough for the cube to fill the canvas, whatever its shape. */
-function CameraFit({ puzzle }: { puzzle: Puzzle }) {
+function CameraFit({ puzzle }: { puzzle: CubePuzzle }) {
   const camera = useThree((s) => s.camera as PerspectiveCamera)
   const { width, height } = useThree((s) => s.size)
   const invalidate = useThree((s) => s.invalidate)

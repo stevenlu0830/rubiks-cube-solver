@@ -25,7 +25,13 @@ import {
   STANDARD_SCHEME,
   type CubeState,
 } from '../src/cube/state.ts'
-import { PUZZLE_2X2, PUZZLE_4X4, PUZZLE_5X5 } from '../src/cube/puzzle.ts'
+import {
+  PUZZLE_2X2,
+  PUZZLE_4X4,
+  PUZZLE_5X5,
+  PYRAMINX,
+} from '../src/cube/puzzle.ts'
+import { pyraminxCell } from '../src/pyraminx/pyraminx.ts'
 import { loadCube, saveCube } from '../src/editor/storage.ts'
 import { pauseMs } from '../src/solve/playback.ts'
 import { toFaceletString } from '../src/solver/facelets.ts'
@@ -1467,6 +1473,118 @@ describe('SolverPage', () => {
       expect(view.state).toEqual(saved)
       expect(
         screen.getByRole('button', { name: 'green, 1/25' }),
+      ).toBeInTheDocument()
+    })
+  })
+  describe('a Pyraminx', () => {
+    afterEach(() => removeFakeCamera())
+
+    /** The map's triangle for this cell, as a button to tap. */
+    const triangle = (cell: number) =>
+      within(screen.getByRole('group', { name: 'Map of all four faces' }))
+        .getAllByRole('button')
+        .find((button) => button.getAttribute('data-cell') === String(cell))!
+    const tapTriangle = (cell: number) => fireEvent.click(triangle(cell))
+    const painted = () =>
+      Array.from({ length: PYRAMINX.cellCount }, (_, cell) =>
+        triangle(cell).getAttribute('aria-label')!.split(', ').at(-1),
+      ).map((color) => (color === 'not painted' ? null : color))
+
+    it('says which puzzle it is for, and shows a blank map of all four faces', () => {
+      render(<SolverPage cube="pyraminx" />)
+      expect(
+        screen.getByRole('heading', { name: 'Pyraminx Solver' }),
+      ).toBeInTheDocument()
+      expect(painted()).toEqual(emptyState(PYRAMINX))
+      expect(screen.getByText(/tap triangles to paint/)).toBeInTheDocument()
+    })
+
+    it('offers its four colours, counting each out of 9, starting with yellow', () => {
+      render(<SolverPage cube="pyraminx" />)
+      const palette = screen.getByRole('group', { name: 'Paint colour' })
+      expect(
+        within(palette)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['yellow, 0/9', 'green, 0/9', 'blue, 0/9', 'red, 0/9'])
+      expect(
+        within(palette).getByRole('button', { name: 'yellow, 0/9' }),
+      ).toHaveAttribute('aria-pressed', 'true')
+    })
+
+    it('paints a tapped triangle in the selected colour, and clears it tapped again', () => {
+      render(<SolverPage cube="pyraminx" />)
+      tapTriangle(pyraminxCell('F', 0))
+      click(/^green,/)
+      tapTriangle(pyraminxCell('D', 8))
+      expect(painted()[0]).toBe('yellow')
+      expect(painted()[35]).toBe('green')
+      expect(
+        screen.getByRole('button', { name: 'green, 1/9' }),
+      ).toBeInTheDocument()
+      tapTriangle(pyraminxCell('D', 8))
+      expect(painted()[35]).toBeNull()
+    })
+
+    it('has Undo and Reset, but no Fill centres: its middle pieces twist', () => {
+      render(<SolverPage cube="pyraminx" />)
+      tapTriangle(12)
+      click('Undo')
+      expect(painted()[12]).toBeNull()
+      tapTriangle(12)
+      click('Reset')
+      expect(painted()).toEqual(emptyState(PYRAMINX))
+      expect(screen.queryByRole('button', { name: 'Fill centres' })).toBeNull()
+    })
+
+    it('has no Scan yet, and says solving one is coming soon', () => {
+      fakeCamera()
+      render(<SolverPage cube="pyraminx" />)
+      expect(screen.queryByRole('button', { name: 'Scan' })).toBeNull()
+      expect(
+        screen.getByRole('button', {
+          name: 'Solving a Pyraminx is coming soon',
+        }),
+      ).toBeDisabled()
+      expect(solver.started).toEqual([])
+    })
+
+    it('writes colour letters on the map with letters turned on', () => {
+      render(<SolverPage cube="pyraminx" />)
+      tapTriangle(0)
+      const marks = () =>
+        [...document.querySelectorAll('.pyraminx-net-mark')].map(
+          (mark) => mark.textContent,
+        )
+      expect(marks()).not.toContain('Y')
+      fireEvent.click(
+        screen.getByRole('checkbox', {
+          name: /^Letters on stickers/,
+          hidden: true,
+        }),
+      )
+      expect(marks()[0]).toBe('Y')
+    })
+
+    it('keeps the painted Pyraminx after a page refresh, apart from the cubes', () => {
+      const { unmount } = render(<SolverPage cube="pyraminx" />)
+      tapTriangle(20)
+      unmount()
+      expect(loadCube(localStorage, PYRAMINX)?.[20]).toBe('yellow')
+      expect(loadCube()).toBeNull()
+
+      render(<SolverPage cube="pyraminx" />)
+      expect(painted()[20]).toBe('yellow')
+    })
+
+    it('opens a Pyraminx saved earlier', () => {
+      const saved = [...emptyState(PYRAMINX)]
+      saved[30] = 'red'
+      saveCube(saved)
+      render(<SolverPage cube="pyraminx" />)
+      expect(painted()).toEqual(saved)
+      expect(
+        screen.getByRole('button', { name: 'red, 1/9' }),
       ).toBeInTheDocument()
     })
   })

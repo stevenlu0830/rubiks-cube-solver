@@ -8,7 +8,7 @@ import {
   PUZZLE_3X3,
   PUZZLE_4X4,
   PUZZLE_5X5,
-  type Puzzle,
+  type CubePuzzle,
 } from '../../src/cube/puzzle.ts'
 import {
   centerOf,
@@ -54,7 +54,7 @@ function Harness({
   autoPhoto?: boolean
   letters?: boolean
   /** Which cube the page is for, as SolverPage says. */
-  puzzle?: Puzzle
+  puzzle?: CubePuzzle
 }) {
   const [orientation, setOrientation] = useState(() => new Quaternion())
   const [cube, setCube] = useState<CubeState>(() => emptyState(puzzle))

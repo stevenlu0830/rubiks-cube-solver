@@ -5,7 +5,7 @@ import {
   parseMoves,
   type Move,
 } from '../cube/moves.ts'
-import { perPuzzle, puzzleOf, type Puzzle } from '../cube/puzzle.ts'
+import { perCube, cubeOf, type CubePuzzle } from '../cube/puzzle.ts'
 import { FACES, type Face } from '../cube/state.ts'
 import { FACE_TURNS, INNER_TURNS, withTurns } from './centres.ts'
 import type { Solution, Stage, StageName } from './protocol.ts'
@@ -19,7 +19,7 @@ import type { Solution, Stage, StageName } from './protocol.ts'
 // ---------------------------------------------------------------------------
 // Turning
 
-const sourcesOf = perPuzzle((puzzle) => {
+const sourcesOf = perCube((puzzle) => {
   const cells = Array.from({ length: puzzle.cellCount }, (_, i) => i)
   return new Map<Move, readonly number[]>(
     movesOf(puzzle).map((move) => [move, applyMoves(cells, [move])]),
@@ -27,7 +27,7 @@ const sourcesOf = perPuzzle((puzzle) => {
 })
 
 /** For a move on this cube, which cell each cell's sticker comes from (see applyMove). */
-export function moveSource(move: Move, puzzle: Puzzle): readonly number[] {
+export function moveSource(move: Move, puzzle: CubePuzzle): readonly number[] {
   return sourcesOf(puzzle).get(move)!
 }
 
@@ -36,7 +36,7 @@ export function moveSource(move: Move, puzzle: Puzzle): readonly number[] {
  * quick enough for the thousands of tries a solve makes.
  */
 export function turnLetters(cube: string, moves: readonly Move[]): string {
-  const sources = sourcesOf(puzzleOf(cube))
+  const sources = sourcesOf(cubeOf(cube))
   let current = cube
   for (const move of moves) {
     const from = sources.get(move)!
