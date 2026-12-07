@@ -20,6 +20,7 @@ import { loadCube, saveCube } from './editor/storage.ts'
 import { InfoButton } from './info/InfoButton.tsx'
 import { PuzzleContext } from './puzzleContext.ts'
 import { PyraminxNet } from './pyraminx/PyraminxNet.tsx'
+import { PyraminxView } from './pyraminx/PyraminxView.tsx'
 import { hashFor, pageHeading } from './routes.ts'
 import { canOfferCamera } from './scan/camera.ts'
 import { CameraIcon, Scanner } from './scan/Scanner.tsx'
@@ -59,9 +60,9 @@ type Solve = SolveStage | { stage: 'playing'; playback: Playback }
  * The page for one puzzle: paint or scan it, check it, and step through the
  * solution. The page for picking a puzzle links here.
  *
- * A Pyraminx can so far only be painted, on a flat map of its four faces:
- * checking, solving and scanning one are still to come, so its page has no
- * Scan button and Solve is switched off.
+ * A Pyraminx can so far only be painted, in 3D, with a map of all four
+ * faces beside it: checking, solving and scanning one are still to come,
+ * so its page has no Scan button and Solve is switched off.
  */
 export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
   const puzzle = PUZZLES[type]
@@ -271,7 +272,7 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
               <p className="hint">
                 {puzzle.shape === 'cube'
                   ? 'Pick a colour, then tap squares to paint (tap again to clear). Swipe to turn the cube.'
-                  : 'Pick a colour, then tap triangles to paint (tap again to clear). The map shows all four faces.'}
+                  : 'Pick a colour, then tap triangles to paint (tap again to clear). Swipe to turn it; the map shows all four faces.'}
               </p>
             )}
           </>
@@ -280,14 +281,22 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
         {/* Stays in the same place in both modes, so the 3D view isn't rebuilt. */}
         <main className="cube-stage">
           {puzzle.shape === 'pyraminx' ? (
-            <PyraminxNet
-              state={shownCube}
-              onCellTap={(cell) => {
-                dispatch({ type: 'paint', cell, color })
-                feel('tap')
-              }}
-              letters={settings.letters}
-            />
+            <>
+              <PyraminxView
+                state={shownCube}
+                onCellTap={(cell) => {
+                  dispatch({ type: 'paint', cell, color })
+                  feel('tap')
+                }}
+                orientation={orientation}
+                onOrientationChange={setOrientation}
+                letters={settings.letters}
+              />
+              {/* All four faces at once, in the corner the 3D view leaves free. */}
+              <div className="pyraminx-map">
+                <PyraminxNet state={shownCube} letters={settings.letters} />
+              </div>
+            </>
           ) : (
             <CubeView
               state={shownCube}

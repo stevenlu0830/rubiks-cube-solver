@@ -1,13 +1,43 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
+import { PYRAMINX, type Color } from '../src/cube/puzzle.ts'
+import { STICKER_COLORS } from '../src/view/colors.ts'
+import { PyraminxPainter } from './pyraminxPainter.ts'
 
 /**
- * The Pyraminx so far: it can be painted on a flat map of its four faces,
- * but not yet checked, solved or scanned (see the plan's later phases).
+ * The Pyraminx so far: it can be painted in 3D, swiped round to every
+ * face, with a map of all four faces beside it, but not yet checked,
+ * solved or scanned (see the plan's later phases).
  */
 
-const triangle = (name: string) => ({ name: new RegExp(`^${name}, `) })
+/**
+ * Every triangle painted, 9 of each colour, mixed up so that no two
+ * triangles next to each other on a face are the same colour: a tap on the
+ * wrong triangle shows.
+ */
+const MIXED: Color[] = Array.from(
+  { length: PYRAMINX.cellCount },
+  (_, cell) => PYRAMINX.colors[(cell * 7) % 4],
+)
 
-test('opens from its Coming soon card, and paints on the map, kept after a reload', async ({
+/** The cells as the page saved them. */
+const saved = (page: Page) =>
+  page.evaluate(() =>
+    JSON.parse(localStorage.getItem('rubiks-cube-solver/pyraminx') ?? 'null'),
+  )
+
+/** The colour of each triangle on the map, as #rrggbb, or null for grey. */
+const mapColors = (page: Page) =>
+  page
+    .getByRole('img', { name: 'Map of all four faces' })
+    .locator('[data-cell]')
+    .evaluateAll((triangles) =>
+      triangles.map((triangle) => (triangle as SVGElement).style.fill || null),
+    )
+
+const rgb = (hex: string) =>
+  `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
+
+test('opens from its Coming soon card, and paints every face in 3D, kept after a reload', async ({
   page,
 }) => {
   await page.goto('./')
@@ -21,8 +51,6 @@ test('opens from its Coming soon card, and paints on the map, kept after a reloa
   await expect(
     page.getByRole('heading', { name: 'Pyraminx Solver', level: 1 }),
   ).toBeVisible()
-  const map = page.getByRole('group', { name: 'Map of all four faces' })
-  await expect(map.getByRole('button')).toHaveCount(36)
 
   // Only its four colours, starting with yellow.
   const palette = page.getByRole('group', { name: 'Paint colour' })
@@ -33,35 +61,31 @@ test('opens from its Coming soon card, and paints on the map, kept after a reloa
     'red, 0/9',
   ])
 
-  await map
-    .getByRole('button', triangle('front face, row 1, triangle 1'))
-    .click()
-  await palette.getByRole('button', { name: /^green,/ }).click()
-  await map
-    .getByRole('button', triangle('bottom face, row 3, triangle 5'))
-    .click()
-  await map
-    .getByRole('button', triangle('left face, row 2, triangle 2'))
-    .click()
-  await expect(
-    map.getByRole('button', { name: 'front face, row 1, triangle 1, yellow' }),
-  ).toBeVisible()
-  await expect(
-    palette.getByRole('button', { name: 'green, 2/9' }),
-  ).toBeVisible()
+  // Tapping the triangles, swiping round to the right, left and bottom faces.
+  await new PyraminxPainter(page).paint(MIXED)
+  for (const color of PYRAMINX.colors) {
+    await expect(
+      palette.getByRole('button', { name: `${color}, 9/9` }),
+    ).toBeVisible()
+  }
+  expect(await saved(page)).toEqual(MIXED)
+  // The map shows them all, each in its place.
+  expect(await mapColors(page)).toEqual(
+    MIXED.map((color) => rgb(STICKER_COLORS[color])),
+  )
 
   // Undo takes back the last one; the rest stays after a reload.
   await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(
-    palette.getByRole('button', { name: 'green, 1/9' }),
-  ).toBeVisible()
+  await expect(palette.getByText('8/9')).toBeVisible()
+  const undone = await saved(page)
+  expect(undone.filter((cell: Color | null) => cell === null)).toHaveLength(1)
   await page.reload()
-  await expect(
-    palette.getByRole('button', { name: 'yellow, 1/9' }),
-  ).toBeVisible()
-  await expect(
-    map.getByRole('button', { name: 'bottom face, row 3, triangle 5, green' }),
-  ).toBeVisible()
+  expect(await saved(page)).toEqual(undone)
+  expect(await mapColors(page)).toEqual(
+    undone.map((color: Color | null) =>
+      color ? rgb(STICKER_COLORS[color]) : null,
+    ),
+  )
 
   // Nothing to scan or solve with yet.
   await expect(page.getByRole('button', { name: 'Scan' })).toHaveCount(0)
@@ -79,17 +103,20 @@ test('opens from its Coming soon card, and paints on the map, kept after a reloa
   await expect(page.getByRole('button', { name: 'white, 0/9' })).toBeVisible()
 })
 
-test('paints with the keyboard too', async ({ page }) => {
+test('paints nothing on a tap on the map, which is only a picture, or off the Pyraminx', async ({
+  page,
+}) => {
   await page.goto('./#/pyraminx')
-  const map = page.getByRole('group', { name: 'Map of all four faces' })
-  await map
-    .getByRole('button', triangle('front face, row 1, triangle 1'))
-    .focus()
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('Tab')
-  await page.keyboard.press(' ')
-  await expect(
-    map.getByRole('button', { name: 'front face, row 2, triangle 1, yellow' }),
-  ).toBeVisible()
-  await expect(page.getByRole('button', { name: 'yellow, 2/9' })).toBeVisible()
+  const canvas = page.locator('canvas')
+  await expect(canvas).toBeVisible()
+  const map = page.getByRole('img', { name: 'Map of all four faces' })
+  const mapBox = (await map.boundingBox())!
+  await page.touchscreen.tap(
+    mapBox.x + mapBox.width / 2,
+    mapBox.y + mapBox.height / 3,
+  )
+  const box = (await canvas.boundingBox())!
+  await page.touchscreen.tap(box.x + 4, box.y + box.height - 4)
+  await expect(page.getByRole('button', { name: 'yellow, 0/9' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled()
 })

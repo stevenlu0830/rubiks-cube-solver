@@ -8,6 +8,7 @@ import {
 import { perCube, PUZZLE_3X3, cubeOf, type CubePuzzle } from '../cube/puzzle.ts'
 import { cellIndex, FACES, type Face } from '../cube/state.ts'
 import type { SwipeDirection } from './gestures.ts'
+import { turnBy, type SwipeTurn, type SwipeTurns } from './swipeTurns.ts'
 
 /**
  * Which way round the 3D cube is shown. This only turns the picture: the
@@ -23,11 +24,12 @@ import type { SwipeDirection } from './gestures.ts'
 
 const UP_AXIS = new Vector3(0, 1, 0)
 const RIGHT_AXIS = new Vector3(1, 0, 0)
-const quarter = (axis: Vector3, clockwise: boolean) =>
-  new Quaternion().setFromAxisAngle(
-    axis,
-    clockwise ? -Math.PI / 2 : Math.PI / 2,
-  )
+/** How long a swipe's quarter turn of the whole cube takes to animate. */
+const QUARTER_TURN_MS = 250
+const quarter = (axis: Vector3, clockwise: boolean): SwipeTurn => ({
+  steps: [{ axis, angle: clockwise ? -Math.PI / 2 : Math.PI / 2 }],
+  durationMs: QUARTER_TURN_MS,
+})
 
 /**
  * Each swipe turns the whole cube a quarter turn about the screen's
@@ -37,11 +39,14 @@ const quarter = (axis: Vector3, clockwise: boolean) =>
  * - up = x: like an R turn, so the bottom face comes to the front
  * - down = x': the top face comes to the front
  */
-const SWIPE_TURNS: Record<SwipeDirection, Quaternion> = {
-  left: quarter(UP_AXIS, true),
-  right: quarter(UP_AXIS, false),
-  up: quarter(RIGHT_AXIS, true),
-  down: quarter(RIGHT_AXIS, false),
+export const CUBE_SWIPES: SwipeTurns = {
+  turns: {
+    left: quarter(UP_AXIS, true),
+    right: quarter(UP_AXIS, false),
+    up: quarter(RIGHT_AXIS, true),
+    down: quarter(RIGHT_AXIS, false),
+  },
+  snap: (rotation) => snapToCubeOrientation(rotation),
 }
 
 /** The orientation after a swipe, snapped exactly to one of the 24. */
@@ -49,8 +54,7 @@ export function turnBySwipe(
   current: Quaternion,
   direction: SwipeDirection,
 ): Quaternion {
-  // Multiplying on the left turns about the screen's axes, not the cube's own.
-  return snapToCubeOrientation(SWIPE_TURNS[direction].clone().multiply(current))
+  return turnBy(CUBE_SWIPES, current, direction)
 }
 
 /**

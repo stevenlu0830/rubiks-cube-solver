@@ -3,8 +3,13 @@ import { expect, test, type Page } from '@playwright/test'
 import { EDGES, wingCellsOf } from '../src/cube/cubies.ts'
 import { applyMoves, parseMoves } from '../src/cube/moves.ts'
 import { Quaternion } from 'three'
-import { PUZZLE_2X2, PUZZLE_4X4, PUZZLE_5X5 } from '../src/cube/puzzle.ts'
-import { solvedState, STANDARD_SCHEME } from '../src/cube/state.ts'
+import {
+  PUZZLE_2X2,
+  PUZZLE_4X4,
+  PUZZLE_5X5,
+  PYRAMINX,
+} from '../src/cube/puzzle.ts'
+import { emptyState, solvedState, STANDARD_SCHEME } from '../src/cube/state.ts'
 import { STICKER_COLORS } from '../src/view/colors.ts'
 import { frontCells } from '../src/view/orientation.ts'
 import {
@@ -15,6 +20,7 @@ import {
   SCRAMBLED_5X5,
 } from './cubes.ts'
 import { fakeCamera, scanEverySide, showSide } from './fakeCamera.ts'
+import { PyraminxPainter } from './pyraminxPainter.ts'
 
 /**
  * Automatic accessibility checks (axe), including text contrast, on every
@@ -65,18 +71,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
         page.getByRole('button', { name: 'yellow, 0/9' }),
       ).toBeVisible()
       await expectNoProblems(page)
-      await page
-        .getByRole('button', {
-          name: 'front face, row 1, triangle 1, not painted',
-        })
-        .click()
+      const oneTriangle = [...emptyState(PYRAMINX)]
+      oneTriangle[0] = 'yellow'
+      await new PyraminxPainter(page).paint(oneTriangle)
       await page.getByRole('button', { name: 'Settings' }).click()
       await page.getByRole('checkbox', { name: /^Letters on stickers/ }).check()
       await page.keyboard.press('Escape')
       await expect(
-        page.getByRole('button', {
-          name: 'front face, row 1, triangle 1, yellow',
-        }),
+        page.getByRole('button', { name: 'yellow, 1/9' }),
+      ).toBeVisible()
+      await expect(
+        page.getByRole('img', { name: 'Map of all four faces' }),
       ).toBeVisible()
       await expectNoProblems(page)
     })

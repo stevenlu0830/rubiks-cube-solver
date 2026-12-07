@@ -67,13 +67,19 @@ describe('App', () => {
     expect(document.title).toBe("2x2 · Rubik's Cube Solver")
   })
 
-  it('opens the Pyraminx at #/pyraminx, with its map instead of a 3D cube', () => {
+  it('opens the Pyraminx at #/pyraminx, in 3D rather than a 3D cube, with a map of all four faces', () => {
+    view.state = []
     history.replaceState(null, '', '/#/pyraminx')
     render(<App />)
     expect(heading('Pyraminx Solver')).toBeInTheDocument()
     expect(document.title).toBe("Pyraminx · Rubik's Cube Solver")
+    expect(view.state).toEqual([])
+    // The test browser can't draw 3D, so the 3D Pyraminx says so.
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "This browser can't draw the 3D Pyraminx",
+    )
     expect(
-      screen.getByRole('group', { name: 'Map of all four faces' }),
+      screen.getByRole('img', { name: 'Map of all four faces' }),
     ).toBeInTheDocument()
   })
 

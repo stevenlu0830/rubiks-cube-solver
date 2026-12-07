@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { Quaternion } from 'three'
+import { Quaternion, Vector3 } from 'three'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   CORNER_CELLS,
@@ -84,6 +84,31 @@ vi.mock('../src/view/CubeView.tsx', () => ({
     view.tap = props.onCellTap
     view.swipeTo = props.onOrientationChange
     view.turnDone = props.onTurnDone ?? (() => {})
+    return null
+  },
+}))
+
+// The same for the Pyraminx's 3D view.
+const pyraminxView = vi.hoisted(() => ({
+  state: [] as CubeState,
+  orientation: undefined as Quaternion | undefined,
+  letters: false,
+  tap: (cell: number): void => void cell,
+  swipeTo: (orientation: Quaternion): void => void orientation,
+}))
+vi.mock('../src/pyraminx/PyraminxView.tsx', () => ({
+  PyraminxView: (props: {
+    state: CubeState
+    onCellTap: (cell: number) => void
+    orientation?: Quaternion
+    onOrientationChange: (orientation: Quaternion) => void
+    letters?: boolean
+  }) => {
+    pyraminxView.state = props.state
+    pyraminxView.orientation = props.orientation
+    pyraminxView.letters = props.letters ?? false
+    pyraminxView.tap = props.onCellTap
+    pyraminxView.swipeTo = props.onOrientationChange
     return null
   },
 }))
@@ -1479,24 +1504,27 @@ describe('SolverPage', () => {
   describe('a Pyraminx', () => {
     afterEach(() => removeFakeCamera())
 
-    /** The map's triangle for this cell, as a button to tap. */
-    const triangle = (cell: number) =>
-      within(screen.getByRole('group', { name: 'Map of all four faces' }))
-        .getAllByRole('button')
-        .find((button) => button.getAttribute('data-cell') === String(cell))!
-    const tapTriangle = (cell: number) => fireEvent.click(triangle(cell))
-    const painted = () =>
-      Array.from({ length: PYRAMINX.cellCount }, (_, cell) =>
-        triangle(cell).getAttribute('aria-label')!.split(', ').at(-1),
-      ).map((color) => (color === 'not painted' ? null : color))
+    /** Taps a triangle on the 3D Pyraminx. */
+    const tapTriangle = (cell: number) => act(() => pyraminxView.tap(cell))
+    const painted = () => pyraminxView.state
+    /** The map's triangle for this cell. */
+    const onMap = (cell: number) =>
+      screen
+        .getByRole('img', { name: 'Map of all four faces' })
+        .querySelector(`[data-cell="${cell}"]`) as SVGElement
 
-    it('says which puzzle it is for, and shows a blank map of all four faces', () => {
+    it('says which puzzle it is for, and shows it blank in 3D and on a map of all four faces', () => {
+      view.state = []
       render(<SolverPage cube="pyraminx" />)
       expect(
         screen.getByRole('heading', { name: 'Pyraminx Solver' }),
       ).toBeInTheDocument()
       expect(painted()).toEqual(emptyState(PYRAMINX))
-      expect(screen.getByText(/tap triangles to paint/)).toBeInTheDocument()
+      expect(view.state).toEqual([]) // no 3D cube
+      expect(onMap(0).style.fill).toBe('')
+      expect(
+        screen.getByText(/tap triangles to paint .* Swipe to turn it/),
+      ).toBeInTheDocument()
     })
 
     it('offers its four colours, counting each out of 9, starting with yellow', () => {
@@ -1526,6 +1554,28 @@ describe('SolverPage', () => {
       expect(painted()[35]).toBeNull()
     })
 
+    it('shows what is painted on the map too, which is only a picture', () => {
+      render(<SolverPage cube="pyraminx" />)
+      tapTriangle(pyraminxCell('D', 8))
+      // The browser reads #ffd500 back as rgb(…).
+      expect(onMap(pyraminxCell('D', 8)).style.fill).toBe('rgb(255, 213, 0)')
+      expect(onMap(pyraminxCell('F', 0)).style.fill).toBe('')
+      const map = screen.getByRole('img', { name: 'Map of all four faces' })
+      expect(within(map).queryAllByRole('button')).toHaveLength(0)
+    })
+
+    it('turns as swiped, and keeps the colours where they were', () => {
+      render(<SolverPage cube="pyraminx" />)
+      tapTriangle(4)
+      const turned = new Quaternion().setFromAxisAngle(
+        new Vector3(0, 1, 0),
+        (2 * Math.PI) / 3,
+      )
+      act(() => pyraminxView.swipeTo(turned))
+      expect(pyraminxView.orientation).toBe(turned)
+      expect(painted()[4]).toBe('yellow')
+    })
+
     it('has Undo and Reset, but no Fill centres: its middle pieces twist', () => {
       render(<SolverPage cube="pyraminx" />)
       tapTriangle(12)
@@ -1549,7 +1599,7 @@ describe('SolverPage', () => {
       expect(solver.started).toEqual([])
     })
 
-    it('writes colour letters on the map with letters turned on', () => {
+    it('writes colour letters in 3D and on the map with letters turned on', () => {
       render(<SolverPage cube="pyraminx" />)
       tapTriangle(0)
       const marks = () =>
@@ -1557,6 +1607,7 @@ describe('SolverPage', () => {
           (mark) => mark.textContent,
         )
       expect(marks()).not.toContain('Y')
+      expect(pyraminxView.letters).toBe(false)
       fireEvent.click(
         screen.getByRole('checkbox', {
           name: /^Letters on stickers/,
@@ -1564,6 +1615,7 @@ describe('SolverPage', () => {
         }),
       )
       expect(marks()[0]).toBe('Y')
+      expect(pyraminxView.letters).toBe(true)
     })
 
     it('keeps the painted Pyraminx after a page refresh, apart from the cubes', () => {

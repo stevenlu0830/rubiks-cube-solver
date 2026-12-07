@@ -13,8 +13,10 @@ import {
   CAMERA_DIRECTION,
   CAMERA_FOV,
   CAMERA_MARGIN,
+  cubeCamera,
   cubeHalfSize,
   fitCameraDistance,
+  placeCamera,
 } from '../../src/view/camera.ts'
 import { CUBIE_SIZE, STICKER_SIZE } from '../../src/view/layout.ts'
 
@@ -283,4 +285,28 @@ describe('on a 5x5', () => {
     const front = stickerWidths(PUZZLE_5X5, 'F', 375, 527)
     expect(Math.min(...front)).toBeGreaterThanOrEqual(35)
   })
+})
+
+describe('placeCamera', () => {
+  it.each([0.45, 1, 1.8])(
+    'places the camera for a cube as it always has on a %s-wide screen: straight back from its middle, looking at it',
+    (aspect) => {
+      for (const puzzle of [PUZZLE_2X2, PUZZLE_3X3, PUZZLE_5X5]) {
+        const camera = new PerspectiveCamera(CAMERA_FOV, aspect, 0.1, 100)
+        placeCamera(camera, cubeCamera(puzzle), aspect)
+        const expected = CAMERA_DIRECTION.clone().multiplyScalar(
+          fitCameraDistance(
+            CAMERA_DIRECTION,
+            CAMERA_FOV,
+            aspect,
+            CAMERA_MARGIN,
+            cubeHalfSize(puzzle),
+          ),
+        )
+        expect(camera.position.distanceTo(expected)).toBeCloseTo(0)
+        const looking = camera.getWorldDirection(new Vector3())
+        expect(looking.dot(CAMERA_DIRECTION)).toBeCloseTo(-1)
+      }
+    },
+  )
 })

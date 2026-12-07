@@ -1,11 +1,21 @@
-/* The flat map of a Pyraminx (PyraminxNet.tsx), filling the space the 3D cube has on a cube's page. */
+/* The flat map of a Pyraminx (PyraminxNet.tsx), as big as the space it's given. */
 .pyraminx-net {
-  position: absolute;
-  inset: 0;
+  display: block;
   width: 100%;
-  height: 100%;
-  padding: 8px 16px;
-  box-sizing: border-box;
+  height: auto;
+}
+
+/*
+ * On the painting screen, the map sits in the top left corner of the 3D
+ * view, beside the Pyraminx's top corner, where there's nothing else.
+ * Touches go through it to the 3D view, so a swipe can start on it.
+ */
+.pyraminx-map {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  width: min(30%, 160px);
+  pointer-events: none;
 }
 
 /*
@@ -24,29 +34,10 @@
   fill: #b9bdc6;
 }
 
-.pyraminx-net-sticker[role='button'] {
-  cursor: pointer;
-  /* Taps never trigger double-tap zoom, as for buttons (index.css). */
-  touch-action: manipulation;
-}
-
-/* With the keyboard, the triangle that Enter or Space would paint gets a pink rim. */
-.pyraminx-net-sticker:focus {
-  outline: none;
-}
-
-.pyraminx-net-sticker:focus-visible {
-  stroke: #ff2fb3;
-  stroke-width: 0.02;
-  stroke-linejoin: round;
-}
-
 .pyraminx-net-mark {
   fill: #8a8f99;
   font-size: 0.12px;
   font-weight: 700;
   text-anchor: middle;
   dominant-baseline: central;
-  /* Taps go through to the triangle underneath. */
-  pointer-events: none;
 }

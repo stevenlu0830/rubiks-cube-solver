@@ -16,6 +16,7 @@ import {
   rowOf,
   solvedPyraminx,
   TIPS,
+  triangleName,
 } from '../../src/pyraminx/pyraminx.ts'
 
 const facesOf = (cells: readonly number[]) =>
@@ -48,6 +49,23 @@ describe('numbering the triangles', () => {
   it('has 6 triangles pointing the way of the face and 3 the other way', () => {
     const up = Array.from({ length: 9 }, (_, n) => n).filter(pointsUp)
     expect(up).toEqual([0, 1, 3, 4, 6, 8])
+  })
+})
+
+describe('triangleName', () => {
+  it('names each triangle by its face, row and place along the row', () => {
+    expect(triangleName(pyraminxCell('F', 0))).toBe(
+      'front face, row 1, triangle 1',
+    )
+    expect(triangleName(pyraminxCell('L', 3))).toBe(
+      'left face, row 2, triangle 3',
+    )
+    expect(triangleName(pyraminxCell('R', 4))).toBe(
+      'right face, row 3, triangle 1',
+    )
+    expect(triangleName(pyraminxCell('D', 8))).toBe(
+      'bottom face, row 3, triangle 5',
+    )
   })
 })
 
