@@ -10,7 +10,7 @@ import {
   wingCellsOf,
   wingsOf,
 } from './cubies.ts'
-import { cubeOf } from './puzzle.ts'
+import { cubeOf, type Puzzle } from './puzzle.ts'
 import {
   centerCell,
   colorCounts,
@@ -51,6 +51,9 @@ import {
  * a way a 3x3 can't. Its outer edge pieces and the squares round its
  * centres can be in any arrangement, as on a 4x4, but each ring of those
  * squares (see centreRingsOf) must have 4 of each colour.
+ *
+ * A Pyraminx has checks of its own (see pyraminx/validate.ts), starting
+ * with the first two here (see paintingProblem).
  */
 
 export type Problem =
@@ -58,6 +61,7 @@ export type Problem =
   | 'color-count'
   | 'centers'
   | 'edges'
+  /** On a Pyraminx: its tips and middle pieces, which sit at its corners. */
   | 'corners'
   /** A 5x5's squares round its centres: each ring needs 4 of each colour. */
   | 'center-pieces'
@@ -85,6 +89,48 @@ const OPPOSITE: Record<Face, Face> = {
   B: 'F',
 }
 
+/**
+ * The first two checks, the same on every puzzle: every cell painted, and
+ * the right number of each colour. Null if both pass.
+ */
+export function paintingProblem(
+  cube: CubeState,
+  puzzle: Puzzle,
+): Validation | null {
+  const [square, puzzleName] =
+    puzzle.shape === 'cube' ? ['square', 'cube'] : ['triangle', puzzle.label]
+  const cellsWhere = (test: (cell: Color | null) => boolean) =>
+    cube.flatMap((cell, i) => (test(cell) ? [i] : []))
+
+  // 1. Every cell painted.
+  const blank = cellsWhere((cell) => cell === null)
+  if (blank.length > 0) {
+    return {
+      valid: false,
+      problem: 'unpainted',
+      message: `${blank.length === 1 ? `1 ${square} is` : `${blank.length} ${square}s are`} still blank. Paint all ${puzzle.cellCount} to match your ${puzzleName}.`,
+      cells: blank,
+    }
+  }
+
+  // 2. Nine cells of each colour (4 on a 2x2, 16 on a 4x4, 25 on a 5x5, 9 on a Pyraminx).
+  const { cellsPerColor } = puzzle
+  const counts = colorCounts(cube)
+  const wrongCounts = puzzle.colors.filter(
+    (color) => counts[color] !== cellsPerColor,
+  )
+  if (wrongCounts.length > 0) {
+    const tooMany = wrongCounts.filter((color) => counts[color] > cellsPerColor)
+    return {
+      valid: false,
+      problem: 'color-count',
+      message: `Each colour needs exactly ${cellsPerColor} ${square}s, but ${listWords(wrongCounts.map((color) => `${color} has ${counts[color]}`))}.`,
+      cells: cellsWhere((cell) => tooMany.includes(cell!)),
+    }
+  }
+  return null
+}
+
 export function validateCube(cube: CubeState): Validation {
   const puzzle = cubeOf(cube)
   const fail = (
@@ -97,31 +143,10 @@ export function validateCube(cube: CubeState): Validation {
     message,
     cells,
   })
-  const cellsWhere = (test: (cell: Color | null) => boolean) =>
-    cube.flatMap((cell, i) => (test(cell) ? [i] : []))
 
-  // 1. Every cell painted.
-  const blank = cellsWhere((cell) => cell === null)
-  if (blank.length > 0) {
-    return fail(
-      'unpainted',
-      `${blank.length === 1 ? '1 square is' : `${blank.length} squares are`} still blank. Paint all ${puzzle.cellCount} to match your cube.`,
-      blank,
-    )
-  }
-
-  // 2. Nine cells of each colour (4 on a 2x2, 16 on a 4x4, 25 on a 5x5).
-  const { cellsPerColor } = puzzle
-  const counts = colorCounts(cube)
-  const wrongCounts = COLORS.filter((color) => counts[color] !== cellsPerColor)
-  if (wrongCounts.length > 0) {
-    const tooMany = wrongCounts.filter((color) => counts[color] > cellsPerColor)
-    return fail(
-      'color-count',
-      `Each colour needs exactly ${cellsPerColor} squares, but ${listWords(wrongCounts.map((color) => `${color} has ${counts[color]}`))}.`,
-      cellsWhere((cell) => tooMany.includes(cell!)),
-    )
-  }
+  // 1–2. Every cell painted, in the right number of each colour.
+  const painting = paintingProblem(cube, puzzle)
+  if (painting) return painting
 
   // 3. Six different centres. Centres never move, so each one names its face.
   if (puzzle.hasCenters) {
@@ -299,7 +324,7 @@ export function validateCube(cube: CubeState): Validation {
 }
 
 /** The slots whose piece also appears in another slot. */
-function repeatedSlots(pieces: number[]): number[] {
+export function repeatedSlots<T>(pieces: readonly T[]): number[] {
   return pieces.flatMap((piece, slot) =>
     pieces.indexOf(piece) !== pieces.lastIndexOf(piece) ? [slot] : [],
   )
@@ -310,7 +335,7 @@ function repeatedSlots(pieces: number[]): number[] {
  * number of swaps. Every face turn swaps corners and edges an equal number
  * of times, so on a real cube the corners and edges always match.
  */
-function swapParity(permutation: number[]): number {
+export function swapParity(permutation: readonly number[]): number {
   const visited = permutation.map(() => false)
   let swaps = 0
   for (let start = 0; start < permutation.length; start++) {
@@ -328,10 +353,12 @@ function swapParity(permutation: number[]): number {
 const sum = (values: number[]) =>
   values.reduce((total, value) => total + value, 0)
 
-const listWords = (words: string[]) =>
+/** Words joined into a list: "a, b and c". */
+export const listWords = (words: readonly string[]) =>
   words.length <= 1
     ? words.join('')
     : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
 
-const andMore = (count: number, noun: string) =>
+/** A note that there's more than one problem of a kind, or nothing if there's one. */
+export const andMore = (count: number, noun: string) =>
   count > 1 ? ` (${count} ${noun}s have problems; all are highlighted.)` : ''

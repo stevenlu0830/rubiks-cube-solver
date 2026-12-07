@@ -63,7 +63,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectNoProblems(page)
     })
 
-    test('the Pyraminx painting screen, part-painted, with letters on', async ({
+    test('the Pyraminx painting screen, part-painted, with letters on, and its messages', async ({
       page,
     }) => {
       await page.goto('./#/pyraminx')
@@ -83,6 +83,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(
         page.getByRole('img', { name: 'Map of all four faces' }),
       ).toBeVisible()
+      await expectNoProblems(page)
+      // A check's message, with triangles outlined on the map.
+      await page.getByRole('button', { name: 'Check' }).click()
+      await expect(page.getByRole('status')).toContainText('still blank')
       await expectNoProblems(page)
     })
 

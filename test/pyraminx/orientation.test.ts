@@ -14,15 +14,20 @@ import {
   PYRAMINX_ORIENTATIONS,
   PYRAMINX_SCREEN_UP,
   PYRAMINX_SWIPES,
+  pyraminxAsShown,
   pyraminxLetterSpins,
   snapToPyraminxOrientation,
 } from '../../src/pyraminx/orientation.ts'
 import {
   FACE_CORNERS,
   faceAndTriangle,
+  pyraminxCell,
   PYRAMINX_CORNERS,
   PYRAMINX_FACES,
+  solvedPyraminx,
 } from '../../src/pyraminx/pyraminx.ts'
+import { validatePyraminx } from '../../src/pyraminx/validate.ts'
+import { NUMBERED_PYRAMINX, scrambledPyraminx } from '../helpers/pyraminx.ts'
 import { CAMERA_FOV, placeCamera } from '../../src/view/camera.ts'
 import type { SwipeDirection } from '../../src/view/gestures.ts'
 import { partWayThrough, turnBy } from '../../src/view/swipeTurns.ts'
@@ -324,4 +329,58 @@ describe('PYRAMINX_CAMERA', () => {
       })
     expect(Math.min(...across('F'))).toBeGreaterThanOrEqual(30)
   })
+})
+
+describe('pyraminxAsShown', () => {
+  /** The middle of a triangle on the 3D Pyraminx, unturned. */
+  const middle = (cell: number) => {
+    const { face, n } = faceAndTriangle(cell)
+    const [a, b, c] = triangleCorners(face, n)
+    return a.clone().add(b).add(c).divideScalar(3)
+  }
+  /** Every triangle of a face, as shown, and as numbered on the Pyraminx. */
+  const face = (cells: readonly number[], name: 'F' | 'L' | 'R' | 'D') =>
+    cells.slice(pyraminxCell(name, 0), pyraminxCell(name, 9))
+
+  it('changes nothing held the standard way', () => {
+    expect(pyraminxAsShown(NUMBERED_PYRAMINX, new Quaternion())).toEqual(
+      NUMBERED_PYRAMINX,
+    )
+  })
+
+  it('reads the right face as the front after a swipe left, and the left face after a swipe right, triangle for triangle', () => {
+    const shownLeft = pyraminxAsShown(NUMBERED_PYRAMINX, swipeAll(['left']))
+    expect(face(shownLeft, 'F')).toEqual(face(NUMBERED_PYRAMINX, 'R'))
+    const shownRight = pyraminxAsShown(NUMBERED_PYRAMINX, swipeAll(['right']))
+    expect(face(shownRight, 'F')).toEqual(face(NUMBERED_PYRAMINX, 'L'))
+  })
+
+  it('reads the bottom face as the front after a swipe up, triangle for triangle', () => {
+    const shown = pyraminxAsShown(NUMBERED_PYRAMINX, swipeAll(['up']))
+    expect(face(shown, 'F')).toEqual(face(NUMBERED_PYRAMINX, 'D'))
+  })
+
+  it.each(PYRAMINX_ORIENTATIONS.map((q, i) => [i, q] as const))(
+    'puts each triangle where it shows on screen (orientation %i)',
+    (_, orientation) => {
+      const shown = pyraminxAsShown(NUMBERED_PYRAMINX, orientation)
+      for (const [place, cell] of shown.entries()) {
+        expect(
+          middle(cell).applyQuaternion(orientation).distanceTo(middle(place)),
+        ).toBeLessThan(1e-9)
+      }
+    },
+  )
+
+  it.each(PYRAMINX_ORIENTATIONS.map((q, i) => [i, q] as const))(
+    'reads a real Pyraminx as a real one, and a solved one as solved (orientation %i)',
+    (_, orientation) => {
+      expect(
+        validatePyraminx(pyraminxAsShown(solvedPyraminx(), orientation)),
+      ).toEqual({ valid: true, solved: true })
+      expect(
+        validatePyraminx(pyraminxAsShown(scrambledPyraminx(9), orientation)),
+      ).toEqual({ valid: true, solved: false })
+    },
+  )
 })

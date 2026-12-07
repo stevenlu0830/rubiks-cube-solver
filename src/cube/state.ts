@@ -1,6 +1,6 @@
 import {
   COLORS,
-  cubeOf,
+  puzzleOf,
   PUZZLE_3X3,
   type Color,
   type CubePuzzle,
@@ -120,21 +120,16 @@ export function solvedState(
   )
 }
 
-/** True when every face is painted in a single colour. */
+/**
+ * True when every face is painted in a single colour, on any puzzle: each
+ * face's cells come one after another (see the top of this file, and
+ * pyraminx/pyraminx.ts).
+ */
 export function isSolved(state: CubeState): boolean {
-  const puzzle = cubeOf(state)
-  return FACES.every((face) => {
-    const first = state[cellIndex(face, 0, puzzle)]
-    return (
-      first !== null &&
-      state
-        .slice(
-          cellIndex(face, 0, puzzle),
-          cellIndex(face, puzzle.cellsPerFace, puzzle),
-        )
-        .every((c) => c === first)
-    )
-  })
+  const { cellsPerFace } = puzzleOf(state)
+  return state.every(
+    (cell, i) => cell !== null && cell === state[i - (i % cellsPerFace)],
+  )
 }
 
 /** How many cells are painted in each colour, on any puzzle. */

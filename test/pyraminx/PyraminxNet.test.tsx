@@ -39,4 +39,19 @@ describe('PyraminxNet', () => {
     expect(front.style.fill).toBe('rgb(0, 155, 72)')
     expect(bottom.style.fill).toBe('rgb(255, 213, 0)')
   })
+
+  it('outlines the triangles a check points at, and dims the rest, as in 3D', () => {
+    const { container, rerender } = render(
+      <PyraminxNet state={solvedPyraminx()} />,
+    )
+    expect(container.querySelector('.pyraminx-net-outlined')).toBeNull()
+    expect(container.querySelector('.pyraminx-net-dimmed')).toBeNull()
+
+    rerender(<PyraminxNet state={solvedPyraminx()} highlight={[4, 30]} />)
+    const outlined = [
+      ...container.querySelectorAll('.pyraminx-net-outlined'),
+    ].map((triangle) => triangle.getAttribute('data-cell'))
+    expect(outlined).toEqual(['4', '30'])
+    expect(container.querySelectorAll('.pyraminx-net-dimmed')).toHaveLength(34)
+  })
 })

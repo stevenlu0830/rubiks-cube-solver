@@ -21,6 +21,7 @@ import { InfoButton } from './info/InfoButton.tsx'
 import { PuzzleContext } from './puzzleContext.ts'
 import { PyraminxNet } from './pyraminx/PyraminxNet.tsx'
 import { PyraminxView } from './pyraminx/PyraminxView.tsx'
+import { validatePyraminx } from './pyraminx/validate.ts'
 import { hashFor, pageHeading } from './routes.ts'
 import { canOfferCamera } from './scan/camera.ts'
 import { CameraIcon, Scanner } from './scan/Scanner.tsx'
@@ -60,9 +61,9 @@ type Solve = SolveStage | { stage: 'playing'; playback: Playback }
  * The page for one puzzle: paint or scan it, check it, and step through the
  * solution. The page for picking a puzzle links here.
  *
- * A Pyraminx can so far only be painted, in 3D, with a map of all four
- * faces beside it: checking, solving and scanning one are still to come,
- * so its page has no Scan button and Solve is switched off.
+ * A Pyraminx can so far be painted, in 3D, with a map of all four faces
+ * beside it, and checked: solving and scanning one are still to come, so
+ * its page has no Scan button, and its Solve button says Check.
  */
 export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
   const puzzle = PUZZLES[type]
@@ -154,11 +155,15 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
     playback && playback.ready && !isFinished(playback)
       ? playback.moves[currentStep(playback)]
       : null
+  /** The cells a failed check points at, outlined in pink. */
+  const problemCells =
+    validation && !validation.valid ? validation.cells : undefined
 
   async function handleSolve() {
-    if (!hasSolver(puzzle)) return
-    const validation = validateCube(cube)
-    if (!validation.valid || validation.solved) {
+    const validation =
+      puzzle.shape === 'cube' ? validateCube(cube) : validatePyraminx(cube)
+    // With no solver yet (a Pyraminx), checking is all it does.
+    if (!validation.valid || validation.solved || !hasSolver(puzzle)) {
       setSolve({ cube, status: { stage: 'checked', validation } })
       if (!validation.valid) feel('problem')
       return
@@ -288,13 +293,18 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
                   dispatch({ type: 'paint', cell, color })
                   feel('tap')
                 }}
+                highlight={problemCells}
                 orientation={orientation}
                 onOrientationChange={setOrientation}
                 letters={settings.letters}
               />
               {/* All four faces at once, in the corner the 3D view leaves free. */}
               <div className="pyraminx-map">
-                <PyraminxNet state={shownCube} letters={settings.letters} />
+                <PyraminxNet
+                  state={shownCube}
+                  highlight={problemCells}
+                  letters={settings.letters}
+                />
               </div>
             </>
           ) : (
@@ -309,9 +319,7 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
                       feel('tap')
                     }
               }
-              highlight={
-                validation && !validation.valid ? validation.cells : scanSide
-              }
+              highlight={problemCells ?? scanSide}
               orientation={orientation}
               onOrientationChange={setOrientation}
               disabled={status?.stage === 'solving'}
@@ -382,20 +390,18 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
                   Scan
                 </button>
               )}
-              {solvable ? (
-                <button
-                  type="button"
-                  className="solve-button"
-                  onClick={handleSolve}
-                  disabled={status?.stage === 'solving'}
-                >
-                  {status?.stage === 'solving' ? 'Solving…' : 'Solve'}
-                </button>
-              ) : (
-                <button type="button" className="solve-button" disabled>
-                  Solving a {puzzle.label} is coming soon
-                </button>
-              )}
+              <button
+                type="button"
+                className="solve-button"
+                onClick={handleSolve}
+                disabled={status?.stage === 'solving'}
+              >
+                {status?.stage === 'solving'
+                  ? 'Solving…'
+                  : solvable
+                    ? 'Solve'
+                    : 'Check'}
+              </button>
             </div>
           </>
         )}

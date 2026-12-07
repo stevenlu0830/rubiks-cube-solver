@@ -16,6 +16,8 @@ const MARGIN = 0.04
 
 interface PyraminxNetProps {
   state: CubeState
+  /** Cells to point out (e.g. ones painted wrong), as on the 3D Pyraminx; the rest are dimmed. */
+  highlight?: readonly number[]
   /** Write each triangle's colour letter on it (Y, G, B, R), for colour-blind users. */
   letters?: boolean
 }
@@ -24,9 +26,14 @@ interface PyraminxNetProps {
  * A flat map of all four faces of a Pyraminx, unfolded around the front
  * face (see net.ts), so all of it can be seen at once. It's only a picture:
  * triangles are painted on the 3D Pyraminx (PyraminxView.tsx). Unpainted
- * triangles show a "?", as in 3D.
+ * triangles show a "?", as in 3D. Triangles a check points at are
+ * outlined, as in 3D, so they can all be seen at once here.
  */
-export function PyraminxNet({ state, letters = false }: PyraminxNetProps) {
+export function PyraminxNet({
+  state,
+  highlight = [],
+  letters = false,
+}: PyraminxNetProps) {
   return (
     <svg
       className="pyraminx-net"
@@ -45,10 +52,22 @@ export function PyraminxNet({ state, letters = false }: PyraminxNetProps) {
         const color = state[cell]
         const [x, y] = middleOf(triangle)
         const mark = color === null ? '?' : letters ? COLOR_LETTERS[color] : ''
+        const outlined = highlight.includes(cell)
         return (
-          <g key={cell}>
+          <g
+            key={cell}
+            className={
+              highlight.length > 0 && !outlined
+                ? 'pyraminx-net-dimmed'
+                : undefined
+            }
+          >
             <polygon
-              className="pyraminx-net-sticker"
+              className={
+                outlined
+                  ? 'pyraminx-net-sticker pyraminx-net-outlined'
+                  : 'pyraminx-net-sticker'
+              }
               points={pointsOf(triangle)}
               // A style, not a fill attribute: pyraminx.css's grey would win over that.
               style={color ? { fill: STICKER_COLORS[color] } : undefined}

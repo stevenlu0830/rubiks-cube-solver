@@ -154,6 +154,51 @@ export function pointsUp(n: number): boolean {
   return rowOf(n).along % 2 === 0
 }
 
+/** The face a corner doesn't touch: the one opposite it. */
+export const OPPOSITE_FACE: Readonly<Record<PyraminxCorner, PyraminxFace>> = {
+  U: 'D',
+  L: 'R',
+  R: 'L',
+  B: 'F',
+}
+
+/**
+ * A point on the Pyraminx as shares of its four corners, in the order U,
+ * L, R, B, adding up to 3: [3, 0, 0, 0] is the U corner itself, and
+ * [1, 1, 1, 0] the middle of the front face. Every corner of every
+ * triangle is such a point, in whole numbers (layout.ts places them in 3D).
+ */
+export type Shares = readonly [number, number, number, number]
+
+/**
+ * The three corners of triangle `n` (0–8) of a face, as shares of the
+ * four corners. A face is cut into thirds along each side: a point i
+ * thirds of the way from its top corner towards its left one, and j
+ * towards its right one, has shares 3 - i - j, i and j of them. The map
+ * (see triangleIn in net.ts) is cut up the same way.
+ */
+export function triangleCornerShares(
+  face: PyraminxFace,
+  n: number,
+): [Shares, Shares, Shares] {
+  const [top, left, right] = FACE_CORNERS[face]
+  const at = (i: number, j: number) =>
+    PYRAMINX_CORNERS.map((corner) =>
+      corner === top
+        ? 3 - i - j
+        : corner === left
+          ? i
+          : corner === right
+            ? j
+            : 0,
+    ) as unknown as Shares
+  const { row, along } = rowOf(n)
+  const m = Math.floor(along / 2)
+  return along % 2 === 0
+    ? [at(row - m, m), at(row + 1 - m, m), at(row - m, m + 1)]
+    : [at(row - m, m), at(row - m - 1, m + 1), at(row - m, m + 1)]
+}
+
 /** Which of a face's triangles is at each of its corners, by where the corner is (top, left, right). */
 const TIP_AT = [0, 4, 8] as const
 const MIDDLE_AT = [2, 5, 7] as const

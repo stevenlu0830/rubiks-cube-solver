@@ -34,6 +34,23 @@
   fill: #b9bdc6;
 }
 
+/*
+ * A triangle a check points at: outlined in the same pink as in 3D (see
+ * view/materials.ts). The stroke is drawn under the fill, so only its
+ * outer half shows, in the gap round the triangle.
+ */
+.pyraminx-net-outlined {
+  stroke: #ff2fb3;
+  stroke-width: 0.05;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+/* The rest, while some are outlined: darker, as in 3D. */
+.pyraminx-net-dimmed {
+  opacity: 0.3;
+}
+
 .pyraminx-net-mark {
   fill: #8a8f99;
   font-size: 0.12px;

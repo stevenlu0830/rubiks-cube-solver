@@ -6,7 +6,13 @@ import {
 } from '../view/camera.ts'
 import type { SwipeTurns } from '../view/swipeTurns.ts'
 import { CORNER_POSITIONS, faceNormal, STICKER_LAYOUTS } from './layout.ts'
-import { PYRAMINX_FACES, type PyraminxFace } from './pyraminx.ts'
+import { turnedCell, type CornerMap } from './moves.ts'
+import {
+  PYRAMINX_CORNERS,
+  PYRAMINX_FACES,
+  type PyraminxCorner,
+  type PyraminxFace,
+} from './pyraminx.ts'
 
 /**
  * Which way round the 3D Pyraminx is shown. As for the cubes (see
@@ -155,6 +161,42 @@ export function frontFace(orientation: Quaternion): PyraminxFace {
 /** The face underneath, which it sits on. */
 export function bottomFace(orientation: Quaternion): PyraminxFace {
   return faceTowards(orientation, new Vector3(0, -1, 0))
+}
+
+/** Where each corner is taken by turning the Pyraminx to this orientation (the nearest, after any rounding). */
+function cornersMovedBy(orientation: Quaternion): CornerMap {
+  return Object.fromEntries(
+    PYRAMINX_CORNERS.map((corner) => {
+      const moved = CORNER_POSITIONS[corner]
+        .clone()
+        .applyQuaternion(orientation)
+      const distance = (to: PyraminxCorner) =>
+        CORNER_POSITIONS[to].distanceToSquared(moved)
+      return [
+        corner,
+        PYRAMINX_CORNERS.reduce((best, to) =>
+          distance(to) < distance(best) ? to : best,
+        ),
+      ]
+    }),
+  ) as Record<PyraminxCorner, PyraminxCorner>
+}
+
+/**
+ * The cells as the user sees them on screen, the Pyraminx version of
+ * cubeAsShown (view/orientation.ts): triangle F0 is whatever is at the
+ * top of the face towards them right now, D0 whatever is underneath at
+ * the back corner, and so on. A solver given the Pyraminx this way gives
+ * moves (U, L, …) for the corners the user actually sees, so they can hold
+ * their real one the same way.
+ */
+export function pyraminxAsShown<T>(
+  cells: readonly T[],
+  orientation: Quaternion,
+): T[] {
+  // Each place on screen shows the triangle that turning back from it reaches.
+  const back = cornersMovedBy(orientation.clone().invert())
+  return cells.map((_, cell) => cells[turnedCell(cell, back)])
 }
 
 /**

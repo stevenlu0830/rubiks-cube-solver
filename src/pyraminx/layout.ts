@@ -6,10 +6,11 @@ import {
   PIECES,
   pointsUp,
   PYRAMINX_CORNERS,
-  rowOf,
+  triangleCornerShares,
   type Piece,
   type PyraminxCorner,
   type PyraminxFace,
+  type Shares,
 } from './pyraminx.ts'
 
 /**
@@ -51,9 +52,6 @@ export const CORNER_POSITIONS: Readonly<Record<PyraminxCorner, Vector3>> = {
   R: new Vector3(EDGE / 2, -HEIGHT / 4, BASE_RADIUS / 2),
   B: new Vector3(0, -HEIGHT / 4, -BASE_RADIUS),
 }
-
-/** Shares of each corner, in the order U, L, R, B: on the surface they add up to 3. */
-type Shares = readonly [number, number, number, number]
 
 /** The point with these shares of the corners: [3, 0, 0, 0] is the U corner itself, [0, 0, 0, 0] the middle. */
 export function latticePoint(shares: Shares): Vector3 {
@@ -130,20 +128,8 @@ export function triangleCorners(
   face: PyraminxFace,
   n: number,
 ): [Vector3, Vector3, Vector3] {
-  const [top, left, right] = FACE_CORNERS[face].map(
-    (corner) => CORNER_POSITIONS[corner],
-  )
-  const at = (i: number, j: number) =>
-    top
-      .clone()
-      .addScaledVector(left.clone().sub(top), i / 3)
-      .addScaledVector(right.clone().sub(top), j / 3)
-  // The same lattice as the map's (see triangleIn in net.ts).
-  const { row, along } = rowOf(n)
-  const m = Math.floor(along / 2)
-  return along % 2 === 0
-    ? [at(row - m, m), at(row + 1 - m, m), at(row - m, m + 1)]
-    : [at(row - m, m), at(row - m - 1, m + 1), at(row - m, m + 1)]
+  const [a, b, c] = triangleCornerShares(face, n)
+  return [latticePoint(a), latticePoint(b), latticePoint(c)]
 }
 
 /** Which way a face points, out of the Pyraminx. */

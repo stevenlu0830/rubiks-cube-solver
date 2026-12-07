@@ -31,7 +31,12 @@ import {
   PUZZLE_5X5,
   PYRAMINX,
 } from '../src/cube/puzzle.ts'
-import { pyraminxCell } from '../src/pyraminx/pyraminx.ts'
+import {
+  EDGES as PYRAMINX_EDGES,
+  pyraminxCell,
+  solvedPyraminx,
+} from '../src/pyraminx/pyraminx.ts'
+import { scrambledPyraminx } from './helpers/pyraminx.ts'
 import { loadCube, saveCube } from '../src/editor/storage.ts'
 import { pauseMs } from '../src/solve/playback.ts'
 import { toFaceletString } from '../src/solver/facelets.ts'
@@ -92,6 +97,7 @@ vi.mock('../src/view/CubeView.tsx', () => ({
 const pyraminxView = vi.hoisted(() => ({
   state: [] as CubeState,
   orientation: undefined as Quaternion | undefined,
+  highlight: undefined as readonly number[] | undefined,
   letters: false,
   tap: (cell: number): void => void cell,
   swipeTo: (orientation: Quaternion): void => void orientation,
@@ -102,10 +108,12 @@ vi.mock('../src/pyraminx/PyraminxView.tsx', () => ({
     onCellTap: (cell: number) => void
     orientation?: Quaternion
     onOrientationChange: (orientation: Quaternion) => void
+    highlight?: readonly number[]
     letters?: boolean
   }) => {
     pyraminxView.state = props.state
     pyraminxView.orientation = props.orientation
+    pyraminxView.highlight = props.highlight
     pyraminxView.letters = props.letters ?? false
     pyraminxView.tap = props.onCellTap
     pyraminxView.swipeTo = props.onOrientationChange
@@ -1587,16 +1595,84 @@ describe('SolverPage', () => {
       expect(screen.queryByRole('button', { name: 'Fill centres' })).toBeNull()
     })
 
-    it('has no Scan yet, and says solving one is coming soon', () => {
+    it('has no Scan yet, and a Check button where the cubes have Solve, with no solver to start', () => {
       fakeCamera()
       render(<SolverPage cube="pyraminx" />)
       expect(screen.queryByRole('button', { name: 'Scan' })).toBeNull()
-      expect(
-        screen.getByRole('button', {
-          name: 'Solving a Pyraminx is coming soon',
-        }),
-      ).toBeDisabled()
+      expect(screen.queryByRole('button', { name: 'Solve' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Check' })).toBeEnabled()
+      click('Check')
       expect(solver.started).toEqual([])
+    })
+
+    /** The map's outlined triangles. */
+    const outlinedOnMap = () =>
+      [...document.querySelectorAll('.pyraminx-net-outlined')].map((triangle) =>
+        Number(triangle.getAttribute('data-cell')),
+      )
+
+    it('checks a blank Pyraminx, outlining every triangle in 3D and on the map', () => {
+      render(<SolverPage cube="pyraminx" />)
+      expect(pyraminxView.highlight).toBeUndefined()
+      expect(outlinedOnMap()).toEqual([])
+      click('Check')
+      const status = screen.getByRole('status')
+      expect(status).toHaveTextContent(
+        '36 triangles are still blank. Paint all 36 to match your Pyraminx.',
+      )
+      expect(status).toHaveTextContent(
+        'The triangles to check are outlined in pink, on the map too',
+      )
+      const all = Array.from({ length: 36 }, (_, cell) => cell)
+      expect(pyraminxView.highlight).toEqual(all)
+      expect(outlinedOnMap()).toEqual(all)
+    })
+
+    it('points at a flipped edge, dimming the rest of the map', () => {
+      const scrambled = scrambledPyraminx(3)
+      const [a, b] = PYRAMINX_EDGES[2].cells
+      const flipped = [...scrambled]
+      ;[flipped[a], flipped[b]] = [scrambled[b], scrambled[a]]
+      saveCube(flipped)
+      render(<SolverPage cube="pyraminx" />)
+      click('Check')
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'An edge is flipped: its two colours are the wrong way round.',
+      )
+      const edgeCells = PYRAMINX_EDGES.flatMap((edge) => edge.cells)
+      expect(pyraminxView.highlight).toEqual(edgeCells)
+      expect(outlinedOnMap()).toEqual(edgeCells.toSorted((x, y) => x - y))
+      expect(
+        onMap(pyraminxCell('F', 0)).closest('.pyraminx-net-dimmed'),
+      ).not.toBeNull()
+      expect(onMap(edgeCells[0]).closest('.pyraminx-net-dimmed')).toBeNull()
+
+      // Painting takes the message and outlines away.
+      tapTriangle(a)
+      expect(screen.queryByRole('status')).toBeNull()
+      expect(pyraminxView.highlight).toBeUndefined()
+      expect(outlinedOnMap()).toEqual([])
+    })
+
+    it('says a solved Pyraminx is already solved', () => {
+      saveCube(solvedPyraminx())
+      render(<SolverPage cube="pyraminx" />)
+      click('Check')
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'This Pyraminx is already solved!',
+      )
+    })
+
+    it('says a scrambled one passes every check, and that solving one is coming soon', () => {
+      saveCube(scrambledPyraminx(4))
+      render(<SolverPage cube="pyraminx" />)
+      click('Check')
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'Every check passes: a real Pyraminx could look like this. Solving one is coming soon.',
+      )
+      expect(pyraminxView.highlight).toBeUndefined()
+      click('Dismiss')
+      expect(screen.queryByRole('status')).toBeNull()
     })
 
     it('writes colour letters in 3D and on the map with letters turned on', () => {

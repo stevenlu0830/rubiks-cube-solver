@@ -5,7 +5,8 @@ import {
   stickerIndexAt,
   stickersOf,
 } from './geometry.ts'
-import { perCube, PUZZLE_3X3, cubeOf, type CubePuzzle } from './puzzle.ts'
+import { PYRAMINX_PERMUTATIONS, type PyraminxMove } from '../pyraminx/moves.ts'
+import { perCube, PUZZLE_3X3, puzzleOf, type CubePuzzle } from './puzzle.ts'
 import { FACES, type Face } from './state.ts'
 
 /**
@@ -27,12 +28,18 @@ import { FACES, type Face } from './state.ts'
  * middle layer, between r and l, has no move of its own: only x, y and z
  * turn it, along with the rest of the cube. So a 5x5's centre squares (see
  * centerOf in state.ts) never move, as on a 3x3.
+ *
+ * A Pyraminx has moves of its own (see pyraminx/moves.ts), so a Move is
+ * either kind. Its names are all cube moves' names too (U, r', …), so
+ * TypeScript can't tell the two apart: what tells them apart is the puzzle
+ * being turned (see applyMove). Code only for cubes takes a CubeMove.
  */
 export type Axis = 'x' | 'y' | 'z'
 type Wide = `${Face}w`
 type Inner = Lowercase<Face>
 type BaseMove = Face | Wide | Inner | Axis
-export type Move = `${BaseMove}${'' | "'" | '2'}`
+export type CubeMove = `${BaseMove}${'' | "'" | '2'}`
+export type Move = CubeMove | PyraminxMove
 
 const AXES: readonly Axis[] = ['x', 'y', 'z']
 const AXIS_FACE: Record<Axis, Face> = { x: 'R', y: 'U', z: 'F' }
@@ -51,22 +58,22 @@ function basesOf(puzzle: CubePuzzle): readonly BaseMove[] {
 }
 
 /** Each move a quarter turn clockwise, anticlockwise ('), and a half turn (2). */
-const withTurns = (bases: readonly BaseMove[]): Move[] =>
+const withTurns = (bases: readonly BaseMove[]): CubeMove[] =>
   bases.flatMap((base) => [base, `${base}'`, `${base}2`] as const)
 
 /** The moves every cube has: 18 face turns and 9 whole-cube turns. */
-export const MOVES: readonly Move[] = withTurns(EVERY_CUBE)
+export const MOVES: readonly CubeMove[] = withTurns(EVERY_CUBE)
 
 /** The moves only a 4x4 or 5x5 has: 18 wide turns and 18 inner-layer turns. */
-export const LAYER_MOVES: readonly Move[] = withTurns(LAYERS)
+export const LAYER_MOVES: readonly CubeMove[] = withTurns(LAYERS)
 
 /** Every move this cube can make: MOVES, plus LAYER_MOVES on a 4x4 or 5x5. */
-export function movesOf(puzzle: CubePuzzle): readonly Move[] {
+export function movesOf(puzzle: CubePuzzle): readonly CubeMove[] {
   return withTurns(basesOf(puzzle))
 }
 
 /** A move without its ' or 2: R, Rw, r or x. */
-function baseOf(move: Move): BaseMove {
+function baseOf(move: CubeMove): BaseMove {
   return move.replace(/['2]$/, '') as BaseMove
 }
 
@@ -87,7 +94,7 @@ export interface LayerTurn {
  * A whole-cube turn turns every layer: x turns all of them like R.
  */
 export function turnedLayers(
-  move: Move,
+  move: CubeMove,
   puzzle: CubePuzzle = PUZZLE_3X3,
 ): LayerTurn {
   const base = baseOf(move)
@@ -134,7 +141,7 @@ function then(first: Permutation, second: Permutation): Permutation {
 /** Every move's permutation, worked out once for each cube size. */
 const permutationsOf = perCube(
   (puzzle) =>
-    new Map<Move, Permutation>(
+    new Map<CubeMove, Permutation>(
       basesOf(puzzle).flatMap((base) => {
         const quarter = quarterTurn(base, puzzle)
         const half = then(quarter, quarter)
@@ -147,6 +154,7 @@ const permutationsOf = perCube(
     ),
 )
 
+/** Every move's name: a Pyraminx's are among them (see Move). */
 const MOVE_NAMES: ReadonlySet<string> = new Set([...MOVES, ...LAYER_MOVES])
 
 export function isMove(token: string): token is Move {
@@ -155,15 +163,19 @@ export function isMove(token: string): token is Move {
 
 /**
  * Works on any array of cells, not only colours: 54 for a 3x3, 24 for a
- * 2x2, 96 for a 4x4 or 150 for a 5x5 (see cubeOf). Tests use this with numbered cells
- * to check every cell lands exactly where it should. Wide and inner-layer
- * moves only work on a 4x4 or 5x5: a 2x2 or 3x3 has no inner layer to
- * itself.
+ * 2x2, 96 for a 4x4, 150 for a 5x5 or 36 for a Pyraminx (see puzzleOf).
+ * Tests use this with numbered cells to check every cell lands exactly
+ * where it should. Wide and inner-layer moves only work on a 4x4 or 5x5:
+ * a 2x2 or 3x3 has no inner layer to itself. A Pyraminx only does its own
+ * moves, so U on a Pyraminx turns its top corner.
  */
 export function applyMove<T>(state: readonly T[], move: Move): T[] {
-  const puzzle = cubeOf(state)
-  const permutation = permutationsOf(puzzle).get(move)
-  if (!permutation) throw new Error(`A ${puzzle.name} can't do ${move}`)
+  const puzzle = puzzleOf(state)
+  const permutation =
+    puzzle.shape === 'pyraminx'
+      ? PYRAMINX_PERMUTATIONS.get(move)
+      : permutationsOf(puzzle).get(move)
+  if (!permutation) throw new Error(`A ${puzzle.label} can't do ${move}`)
   return permutation.map((i) => state[i])
 }
 
@@ -210,9 +222,9 @@ export function formatMoves(moves: readonly Move[]): string {
 export function randomScramble(
   length = 25,
   random: () => number = Math.random,
-): Move[] {
+): CubeMove[] {
   const suffixes = ['', "'", '2'] as const
-  const moves: Move[] = []
+  const moves: CubeMove[] = []
   let lastFace: Face | undefined
   while (moves.length < length) {
     const face = FACES[Math.floor(random() * FACES.length)]
