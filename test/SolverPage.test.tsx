@@ -665,6 +665,14 @@ describe('SolverPage', () => {
     it('writes colour letters on the cube and palette, and remembers that', () => {
       const { unmount } = render(<SolverPage />)
       expect(view.letters).toBe(false)
+      expect(
+        screen.getByRole('checkbox', {
+          name: /^Letters on stickers/,
+          hidden: true,
+        }),
+      ).toHaveAccessibleName(
+        'Letters on stickers W, Y, G, B, R, O: for telling colours apart',
+      )
       toggle(/^Letters on stickers/)
       expect(view.letters).toBe(true)
       expect(screen.getByRole('button', { name: /^green,/ })).toHaveTextContent(
@@ -1916,12 +1924,15 @@ describe('SolverPage', () => {
         )
       expect(marks()).not.toContain('Y')
       expect(pyraminxView.letters).toBe(false)
-      fireEvent.click(
-        screen.getByRole('checkbox', {
-          name: /^Letters on stickers/,
-          hidden: true,
-        }),
+      const letters = screen.getByRole('checkbox', {
+        name: /^Letters on stickers/,
+        hidden: true,
+      })
+      // Only its own four colours' letters.
+      expect(letters).toHaveAccessibleName(
+        'Letters on stickers Y, G, B, R: for telling colours apart',
       )
+      fireEvent.click(letters)
       expect(marks()[0]).toBe('Y')
       expect(pyraminxView.letters).toBe(true)
     })

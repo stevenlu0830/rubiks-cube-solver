@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Color } from '../../src/cube/state.ts'
 import { rgbToLab, type Rgb } from '../../src/scan/colorSpace.ts'
-import { looksLikeSide, pictureProblem } from '../../src/scan/problems.ts'
+import {
+  looksLikeSide,
+  pictureProblem,
+  problemMessage,
+} from '../../src/scan/problems.ts'
 
 /** A look at a side where every square is this colour, with this much glare. */
 function look(rgb: Rgb, glare = 0, named: Color = 'red') {
@@ -84,5 +88,20 @@ describe('looksLikeSide', () => {
 
   it("doesn't see a cube in a wall or a table", () => {
     expect(looksLikeSide(squares(...Array<number>(9).fill(0.05)))).toBe(false)
+  })
+})
+
+describe('problemMessage', () => {
+  it('names the puzzle being scanned', () => {
+    expect(problemMessage('glare', 'cube')).toBe(
+      'Shine on the stickers: tilt the cube a little.',
+    )
+    expect(problemMessage('glare', 'Pyraminx')).toBe(
+      'Shine on the stickers: tilt the Pyraminx a little.',
+    )
+    expect(problemMessage('dark', 'Pyraminx')).toBe(
+      'Too dark: move somewhere brighter.',
+    )
+    expect(problemMessage('moving', 'cube')).toBe('Hold still…')
   })
 })

@@ -1,5 +1,7 @@
 import { canVibrate } from '../device/haptics.ts'
+import { usePuzzle } from '../puzzleContext.ts'
 import { canOfferCamera } from '../scan/camera.ts'
+import { COLOR_LETTERS } from '../view/colors.ts'
 import type { Settings } from './settings.ts'
 import './settings.css'
 
@@ -15,6 +17,10 @@ interface SettingsMenuProps {
  * "popover": tapping outside it or pressing Escape closes it, with no code.
  */
 export function SettingsMenu({ settings, onChange }: SettingsMenuProps) {
+  // Only the page's puzzle's colours: a Pyraminx has four.
+  const letters = usePuzzle()
+    .colors.map((color) => COLOR_LETTERS[color])
+    .join(', ')
   return (
     <>
       <button
@@ -41,8 +47,8 @@ export function SettingsMenu({ settings, onChange }: SettingsMenuProps) {
             }
           />
           <span>
-            Letters on stickers
-            <small>W, Y, G, B, R, O: for telling colours apart</small>
+            Letters on stickers{' '}
+            <small>{letters}: for telling colours apart</small>
           </span>
         </label>
         {canVibrate() && (
@@ -55,7 +61,7 @@ export function SettingsMenu({ settings, onChange }: SettingsMenuProps) {
               }
             />
             <span>
-              Vibration
+              Vibration{' '}
               <small>A buzz when you paint, and when it's solved</small>
             </span>
           </label>
@@ -70,7 +76,7 @@ export function SettingsMenu({ settings, onChange }: SettingsMenuProps) {
               }
             />
             <span>
-              Auto photo
+              Auto photo{' '}
               <small>When scanning, takes the photo once you hold still</small>
             </span>
           </label>

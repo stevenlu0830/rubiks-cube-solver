@@ -37,7 +37,7 @@ import { rgbToLab, type Lab } from './colorSpace.ts'
 import {
   looksLikeSide,
   pictureProblem,
-  PROBLEM_MESSAGES,
+  problemMessage,
   type PictureProblem,
 } from './problems.ts'
 import { grabFrame, type Pixels, type Square } from './sample.ts'
@@ -392,7 +392,7 @@ export function Scanner({
         )}
         {liveColors?.problem && (
           <p className="scan-warning" role="status">
-            {PROBLEM_MESSAGES[liveColors.problem]}
+            {problemMessage(liveColors.problem, shape.noun)}
           </p>
         )}
       </div>

@@ -20,7 +20,9 @@ describe('the About window', () => {
 
   it('says what the app does and what it is built with', () => {
     render(<InfoButton />)
-    expect(panel()).toHaveTextContent(/a 2x2, 3x3, 4x4 or 5x5 Rubik's Cube/)
+    expect(panel()).toHaveTextContent(
+      /a 2x2, 3x3, 4x4 or 5x5 Rubik's Cube, or a Pyraminx/,
+    )
     expect(panel()).toHaveTextContent(/scan it with your camera/)
     const tech = within(panel()).getAllByRole('listitem', { hidden: true })
     expect(tech.map((item) => item.textContent)).toEqual(

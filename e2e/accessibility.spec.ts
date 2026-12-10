@@ -10,7 +10,10 @@ import {
   PYRAMINX,
 } from '../src/cube/puzzle.ts'
 import { emptyState, solvedState, STANDARD_SCHEME } from '../src/cube/state.ts'
-import { solvedPyraminx } from '../src/pyraminx/pyraminx.ts'
+import {
+  EDGES as PYRAMINX_EDGES,
+  solvedPyraminx,
+} from '../src/pyraminx/pyraminx.ts'
 import { STICKER_COLORS } from '../src/view/colors.ts'
 import { frontCells } from '../src/view/orientation.ts'
 import {
@@ -132,6 +135,52 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(
         page.getByRole('heading', { name: 'Solved 🎉' }),
       ).toBeVisible()
+      await expectNoProblems(page)
+    })
+
+    test('the Pyraminx settings menu and the About window', async ({
+      page,
+    }) => {
+      await page.goto('./#/pyraminx')
+      await page.getByRole('button', { name: 'Settings' }).click()
+      await expect(
+        page.getByRole('checkbox', {
+          name: /^Letters on stickers Y, G, B, R:/,
+        }),
+      ).toBeVisible()
+      await expectNoProblems(page)
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'About this app' }).click()
+      await expect(page.getByRole('dialog', { name: 'About' })).toContainText(
+        'or a Pyraminx',
+      )
+      await expectNoProblems(page)
+    })
+
+    test('the Pyraminx "already solved" message', async ({ page }) => {
+      await page.addInitScript(savedCube, solvedPyraminx())
+      await page.goto('./#/pyraminx')
+      await page.getByRole('button', { name: 'Solve' }).click()
+      await expect(page.getByRole('status')).toContainText(
+        'This Pyraminx is already solved!',
+      )
+      await expectNoProblems(page)
+    })
+
+    test('a Pyraminx painting mistake, with the triangles to check outlined in 3D and on the map', async ({
+      page,
+    }) => {
+      // An edge painted the wrong way round.
+      const flipped = [...SCRAMBLED_PYRAMINX]
+      const [a, b] = PYRAMINX_EDGES[0].cells
+      ;[flipped[a], flipped[b]] = [flipped[b], flipped[a]]
+      await page.addInitScript(savedCube, flipped)
+      await page.goto('./#/pyraminx')
+      await page.getByRole('button', { name: 'Solve' }).click()
+      await expect(page.getByRole('status')).toContainText(
+        'The triangles to check are outlined in pink, on the map too',
+      )
+      await expect(page.locator('.pyraminx-net-outlined')).toHaveCount(12)
       await expectNoProblems(page)
     })
 
@@ -490,7 +539,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectNoProblems(page)
     })
 
-    test('the Pyraminx scan screen, a photo, and fixing a triangle', async ({
+    test('the Pyraminx scan screen, a photo, fixing a triangle, and a side scanned twice', async ({
       page,
     }) => {
       await page.addInitScript(fakeCamera)
@@ -513,6 +562,15 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expect(
         page.getByText('Pick the colour of triangle 3 in row 2:'),
       ).toBeVisible()
+      await expectNoProblems(page)
+      await page.getByRole('button', { name: 'Cancel' }).click()
+
+      // The same side again: a warning.
+      await page.getByRole('button', { name: 'Next side ›' }).click()
+      await page.getByRole('button', { name: 'Take photo' }).click()
+      await expect(page.locator('.scan-instruction')).toContainText(
+        "which you've already scanned",
+      )
       await expectNoProblems(page)
     })
 

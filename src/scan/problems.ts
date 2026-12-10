@@ -9,10 +9,16 @@ import type { Square } from './sample.ts'
 
 export type PictureProblem = 'dark' | 'glare' | 'moving'
 
-export const PROBLEM_MESSAGES: Record<PictureProblem, string> = {
-  dark: 'Too dark: move somewhere brighter.',
-  glare: 'Shine on the stickers: tilt the cube a little.',
-  moving: 'Hold still…',
+/** What to tell the person about a problem, with `noun` the puzzle: "cube" or "Pyraminx". */
+export function problemMessage(problem: PictureProblem, noun: string): string {
+  switch (problem) {
+    case 'dark':
+      return 'Too dark: move somewhere brighter.'
+    case 'glare':
+      return `Shine on the stickers: tilt the ${noun} a little.`
+    case 'moving':
+      return 'Hold still…'
+  }
 }
 
 /**
