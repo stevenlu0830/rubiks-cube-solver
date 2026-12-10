@@ -2,7 +2,7 @@ import { PUZZLE_TYPES, PUZZLES, type PuzzleType } from '../cube/puzzle.ts'
 import { loadCube } from '../editor/storage.ts'
 import { InfoButton } from '../info/InfoButton.tsx'
 import { APP_NAME, hashFor } from '../routes.ts'
-import { hasSolver } from '../solver/solver.ts'
+import { canPlayBack } from '../solve/playback.ts'
 import { CubeIcon } from './CubeIcon.tsx'
 import { PyraminxIcon } from './PyraminxIcon.tsx'
 import '../App.css'
@@ -53,7 +53,7 @@ export function CubePicker() {
                   <span className="cube-card-text">
                     <span className="cube-card-name">{puzzle.label}</span>
                     <span className="cube-card-about">{ABOUT[type]}</span>
-                    {!hasSolver(puzzle) ? (
+                    {!canPlayBack(puzzle) ? (
                       <span className="cube-card-badge">Coming soon</span>
                     ) : (
                       inProgress(type) && (

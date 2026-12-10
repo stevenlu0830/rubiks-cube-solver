@@ -19,6 +19,7 @@ import { SolveStatus, type SolveStage } from './editor/SolveStatus.tsx'
 import { loadCube, saveCube } from './editor/storage.ts'
 import { InfoButton } from './info/InfoButton.tsx'
 import { PuzzleContext } from './puzzleContext.ts'
+import { pyraminxAsShown } from './pyraminx/orientation.ts'
 import { PyraminxNet } from './pyraminx/PyraminxNet.tsx'
 import { PyraminxView } from './pyraminx/PyraminxView.tsx'
 import { validatePyraminx } from './pyraminx/validate.ts'
@@ -34,6 +35,7 @@ import { SettingsMenu } from './settings/SettingsMenu.tsx'
 import { CubeNet } from './solve/CubeNet.tsx'
 import { turnedFace } from './solve/moveGuide.ts'
 import {
+  canPlayBack,
   cubeAt,
   currentStep,
   isFinished,
@@ -47,8 +49,8 @@ import {
 import { PlaybackControls } from './solve/PlaybackControls.tsx'
 import { SolveCard } from './solve/SolveCard.tsx'
 import { StepList } from './solve/StepList.tsx'
-import { toFaceletString } from './solver/facelets.ts'
-import { getSolver, hasSolver, solverErrorMessage } from './solver/solver.ts'
+import { toFaceletString, toPyraminxFacelets } from './solver/facelets.ts'
+import { getSolver, solverErrorMessage } from './solver/solver.ts'
 import { CubeView } from './view/CubeView.tsx'
 import { cubeAsShown, frontCells } from './view/orientation.ts'
 import './App.css'
@@ -62,12 +64,12 @@ type Solve = SolveStage | { stage: 'playing'; playback: Playback }
  * solution. The page for picking a puzzle links here.
  *
  * A Pyraminx can so far be painted, in 3D, with a map of all four faces
- * beside it, and checked: solving and scanning one are still to come, so
- * its page has no Scan button, and its Solve button says Check.
+ * beside it, checked and solved, but its solution is only listed: playing
+ * it step by step, and scanning, are still to come, so its page has no
+ * Scan button.
  */
 export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
   const puzzle = PUZZLES[type]
-  const solvable = hasSolver(puzzle)
   const [{ cube, history }, dispatch] = useReducer(
     editorReducer,
     undefined,
@@ -120,7 +122,7 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
 
   // Start the solver's setup now, so it's ready by the time the cube is painted.
   useEffect(() => {
-    if (hasSolver(puzzle)) getSolver(puzzle)
+    getSolver(puzzle)
   }, [puzzle])
 
   // While playing, start the next turn after a short pause.
@@ -162,15 +164,21 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
   async function handleSolve() {
     const validation =
       puzzle.shape === 'cube' ? validateCube(cube) : validatePyraminx(cube)
-    // With no solver yet (a Pyraminx), checking is all it does.
-    if (!validation.valid || validation.solved || !hasSolver(puzzle)) {
+    if (!validation.valid || validation.solved) {
       setSolve({ cube, status: { stage: 'checked', validation } })
       if (!validation.valid) feel('problem')
       return
     }
 
-    // Read the cube as it's shown, so the moves match how the user holds it.
-    const shown = cubeAsShown(cube, orientation)
+    // Read the puzzle as it's shown, so the moves match how the user holds it.
+    const shown =
+      puzzle.shape === 'cube'
+        ? cubeAsShown(cube, orientation)
+        : pyraminxAsShown(cube, orientation)
+    const facelets =
+      puzzle.shape === 'cube'
+        ? toFaceletString(shown)
+        : toPyraminxFacelets(shown)
     const solver = getSolver(puzzle)
     setSolve({
       cube,
@@ -178,13 +186,18 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
     })
     let result: Solve
     try {
-      const { moves, stages } = await solver.solve(toFaceletString(shown))
-      result = {
-        stage: 'playing',
-        playback: startPlayback(shown, moves, stages),
-      }
+      const { moves, stages } = await solver.solve(facelets)
+      result = canPlayBack(puzzle)
+        ? { stage: 'playing', playback: startPlayback(shown, moves, stages) }
+        : { stage: 'listed', moves }
     } catch (error) {
-      result = { stage: 'failed', message: solverErrorMessage(error) }
+      result = {
+        stage: 'failed',
+        message: solverErrorMessage(
+          error,
+          puzzle.shape === 'cube' ? 'cube' : puzzle.label,
+        ),
+      }
     }
     // Ignore the answer if Solve was pressed again on another cube meanwhile.
     setSolve((current) =>
@@ -376,7 +389,8 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
               </button>
             </nav>
             <div className="main-actions">
-              {solvable && canOfferCamera() && (
+              {/* A Pyraminx can't be scanned yet. */}
+              {puzzle.shape === 'cube' && canOfferCamera() && (
                 <button
                   type="button"
                   className="scan-button"
@@ -396,11 +410,7 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
                 onClick={handleSolve}
                 disabled={status?.stage === 'solving'}
               >
-                {status?.stage === 'solving'
-                  ? 'Solving…'
-                  : solvable
-                    ? 'Solve'
-                    : 'Check'}
+                {status?.stage === 'solving' ? 'Solving…' : 'Solve'}
               </button>
             </div>
           </>

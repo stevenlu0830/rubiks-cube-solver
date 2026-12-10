@@ -1,5 +1,6 @@
 import { cornerCellsOf, CORNERS, faceColorsOf } from '../cube/cubies.ts'
 import { cubeOf } from '../cube/puzzle.ts'
+import { pyraminxFaceColors, PYRAMINX_FACES } from '../pyraminx/pyraminx.ts'
 import {
   FACES,
   OPPOSITE_COLOR,
@@ -26,6 +27,22 @@ export function toFaceletString(cube: CubeState): string {
     : colorsKeepingCorner(cube)
   const faceOfColor = new Map(FACES.map((face) => [scheme[face], face]))
   return cube.map((cell) => faceOfColor.get(cell!)).join('')
+}
+
+/**
+ * A Pyraminx in its solver's format (see solver/pyraminx.ts): for each of
+ * its 36 triangles (see pyraminx/pyraminx.ts), the letter of the face its
+ * colour belongs on, F, L, R or D. A solved one is 9 F's, 9 L's, 9 R's and
+ * 9 D's. Its middle pieces say which colour goes on which face (see
+ * pyraminxFaceColors), whichever way it's held. It must be fully painted
+ * and pass validatePyraminx.
+ */
+export function toPyraminxFacelets(pyraminx: CubeState): string {
+  const colors = pyraminxFaceColors(pyraminx)
+  const faceOfColor = new Map(
+    PYRAMINX_FACES.map((face) => [colors[face], face]),
+  )
+  return pyraminx.map((cell) => faceOfColor.get(cell!)).join('')
 }
 
 /**

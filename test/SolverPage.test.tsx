@@ -39,7 +39,9 @@ import {
 import { scrambledPyraminx } from './helpers/pyraminx.ts'
 import { loadCube, saveCube } from '../src/editor/storage.ts'
 import { pauseMs } from '../src/solve/playback.ts'
-import { toFaceletString } from '../src/solver/facelets.ts'
+import { pyraminxAsShown } from '../src/pyraminx/orientation.ts'
+import { toFaceletString, toPyraminxFacelets } from '../src/solver/facelets.ts'
+import { solvePyraminx } from '../src/solver/pyraminx.ts'
 import type { Solution } from '../src/solver/protocol.ts'
 import { SolverError } from '../src/solver/solver.ts'
 import { fakeCamera, removeFakeCamera } from './helpers/fakeCamera.ts'
@@ -1595,14 +1597,13 @@ describe('SolverPage', () => {
       expect(screen.queryByRole('button', { name: 'Fill centres' })).toBeNull()
     })
 
-    it('has no Scan yet, and a Check button where the cubes have Solve, with no solver to start', () => {
+    it('has no Scan yet, but a Solve button, and starts its own solver as soon as it opens', () => {
       fakeCamera()
       render(<SolverPage cube="pyraminx" />)
       expect(screen.queryByRole('button', { name: 'Scan' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Solve' })).toBeNull()
-      expect(screen.getByRole('button', { name: 'Check' })).toBeEnabled()
-      click('Check')
-      expect(solver.started).toEqual([])
+      expect(screen.queryByRole('button', { name: 'Check' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Solve' })).toBeEnabled()
+      expect(solver.started).toEqual(['pyraminx'])
     })
 
     /** The map's outlined triangles. */
@@ -1615,7 +1616,7 @@ describe('SolverPage', () => {
       render(<SolverPage cube="pyraminx" />)
       expect(pyraminxView.highlight).toBeUndefined()
       expect(outlinedOnMap()).toEqual([])
-      click('Check')
+      click('Solve')
       const status = screen.getByRole('status')
       expect(status).toHaveTextContent(
         '36 triangles are still blank. Paint all 36 to match your Pyraminx.',
@@ -1635,7 +1636,7 @@ describe('SolverPage', () => {
       ;[flipped[a], flipped[b]] = [scrambled[b], scrambled[a]]
       saveCube(flipped)
       render(<SolverPage cube="pyraminx" />)
-      click('Check')
+      click('Solve')
       expect(screen.getByRole('status')).toHaveTextContent(
         'An edge is flipped: its two colours are the wrong way round.',
       )
@@ -1657,22 +1658,84 @@ describe('SolverPage', () => {
     it('says a solved Pyraminx is already solved', () => {
       saveCube(solvedPyraminx())
       render(<SolverPage cube="pyraminx" />)
-      click('Check')
+      click('Solve')
       expect(screen.getByRole('status')).toHaveTextContent(
         'This Pyraminx is already solved!',
       )
     })
 
-    it('says a scrambled one passes every check, and that solving one is coming soon', () => {
-      saveCube(scrambledPyraminx(4))
+    it('solves a scrambled one as it is shown, and lists the moves', async () => {
+      const scrambled = scrambledPyraminx(4)
+      saveCube(scrambled)
+      let asked = ''
+      solver.solve = (facelets) => {
+        asked = facelets
+        return Promise.resolve(solvePyraminx(facelets))
+      }
       render(<SolverPage cube="pyraminx" />)
-      click('Check')
-      expect(screen.getByRole('status')).toHaveTextContent(
-        'Every check passes: a real Pyraminx could look like this. Solving one is coming soon.',
+      // Held another way round, the moves are for the Pyraminx as it's shown.
+      const turned = new Quaternion().setFromAxisAngle(
+        new Vector3(0, 1, 0),
+        (2 * Math.PI) / 3,
       )
+      act(() => pyraminxView.swipeTo(turned))
+      await act(async () => click('Solve'))
+
+      const shown = pyraminxAsShown(scrambled, turned)
+      expect(asked).toBe(toPyraminxFacelets(shown))
+      const moves = solvePyraminx(asked)
+      expect(isSolved(applyMoves(shown, moves))).toBe(true)
+      const status = screen.getByRole('status')
+      expect(status).toHaveTextContent(
+        `Hold your Pyraminx as it's shown, then turn: ${moves.join(' ')} (${moves.length} moves).`,
+      )
+      expect(status).toHaveTextContent(
+        "U, L, R and B turn a corner's top two layers a third of a turn clockwise",
+      )
+      expect(status).toHaveTextContent('Step-by-step help is coming soon.')
+      // The moves are only listed: no playing them yet.
+      expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'Play' })).toBeNull()
+      expect(painted()).toEqual(scrambled)
       expect(pyraminxView.highlight).toBeUndefined()
       click('Dismiss')
       expect(screen.queryByRole('status')).toBeNull()
+    })
+
+    it('says 1 move, not 1 moves', async () => {
+      saveCube(applyMoves(solvedPyraminx(), ['b']))
+      solver.solve = (facelets) => Promise.resolve(solvePyraminx(facelets))
+      render(<SolverPage cube="pyraminx" />)
+      await act(async () => click('Solve'))
+      expect(screen.getByRole('status')).toHaveTextContent(
+        "Hold your Pyraminx as it's shown, then turn: b' (1 move).",
+      )
+    })
+
+    it('says Solving… while it waits, then says so if the solver fails', async () => {
+      saveCube(scrambledPyraminx(5))
+      const answer = deferred<Move[]>()
+      solver.ready = false
+      solver.solve = () => answer.promise
+      render(<SolverPage cube="pyraminx" />)
+      click('Solve')
+      expect(screen.getByRole('button', { name: 'Solving…' })).toBeDisabled()
+      await act(async () => answer.reject(new SolverError('failed', 'no luck')))
+      expect(screen.getByRole('status')).toHaveTextContent(
+        "The solver couldn't solve this Pyraminx. Please check your painting matches your Pyraminx.",
+      )
+      expect(screen.getByRole('button', { name: 'Solve' })).toBeEnabled()
+    })
+
+    it('never asks the solver about a Pyraminx that fails a check', () => {
+      let asked = false
+      solver.solve = () => {
+        asked = true
+        return Promise.resolve([])
+      }
+      render(<SolverPage cube="pyraminx" />)
+      click('Solve')
+      expect(asked).toBe(false)
     })
 
     it('writes colour letters in 3D and on the map with letters turned on', () => {

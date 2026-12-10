@@ -13,11 +13,10 @@ import {
   EDGES,
   faceAndTriangle,
   MIDDLES,
-  OPPOSITE_CORNER,
   PYRAMINX_CORNERS,
+  pyraminxFaceColors,
   TIPS,
   type Piece,
-  type PyraminxFace,
 } from './pyraminx.ts'
 
 /**
@@ -40,7 +39,8 @@ import {
  * Nothing here assumes which colour goes on which face. The middle pieces
  * never leave their corners, and each one has every colour but one: the
  * colour of the face opposite its corner, once solved. So they say what
- * colour each face is, whatever the Pyraminx's colours (see faceColor).
+ * colour each face is, whatever the Pyraminx's colours (see
+ * pyraminxFaceColors).
  */
 export function validatePyraminx(state: CubeState): Validation {
   // 1–2. Every triangle painted, in the right number of each colour.
@@ -106,11 +106,10 @@ export function validatePyraminx(state: CubeState): Validation {
   }
 
   /** The colour each face is once solved: the one its opposite corner's middle piece doesn't have. */
-  const faceColor = (face: PyraminxFace) =>
-    missing[PYRAMINX_CORNERS.indexOf(OPPOSITE_CORNER[face])]
+  const faceColor = pyraminxFaceColors(state)
   /** The colours a piece shows once solved, in the same order as its cells. */
   const solvedColorsOf = (piece: Piece) =>
-    piece.cells.map((cell) => faceColor(faceAndTriangle(cell).face))
+    piece.cells.map((cell) => faceColor[faceAndTriangle(cell).face])
 
   // Twisting a tip or middle piece moves its colours round, but can't
   // reverse their order: if it's reversed, two triangles were swapped.

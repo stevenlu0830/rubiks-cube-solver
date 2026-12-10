@@ -4,6 +4,7 @@ import {
   PUZZLE_3X3,
   PUZZLE_4X4,
   PUZZLE_5X5,
+  PYRAMINX,
 } from '../../src/cube/puzzle.ts'
 import type { SolveRequest, SolverMessage } from '../../src/solver/protocol.ts'
 import {
@@ -114,12 +115,18 @@ describe('solverErrorMessage', () => {
       "couldn't solve this cube",
     )
   })
+
+  it('names the puzzle being solved', () => {
+    expect(solverErrorMessage(new SolverError('failed', ''), 'Pyraminx')).toBe(
+      "The solver couldn't solve this Pyraminx. Please check your painting matches your Pyraminx.",
+    )
+  })
 })
 
 describe('getSolver', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it("starts each cube's own worker, once: the 2x2 page never loads the 3x3's solver", () => {
+  it("starts each puzzle's own worker, once: the 2x2 and Pyraminx pages never load the 3x3's solver", () => {
     const started: string[] = []
     vi.stubGlobal(
       'Worker',
@@ -140,6 +147,13 @@ describe('getSolver', () => {
     expect(getSolver()).toBe(threeByThree) // a 3x3 unless told
     expect(started).toHaveLength(2)
     expect(started[1]).toContain('solver.worker')
+
+    // The Pyraminx's is its own too, without the 3x3's solver.
+    const pyraminx = getSolver(PYRAMINX)
+    expect(getSolver(PYRAMINX)).toBe(pyraminx)
+    expect(pyraminx).not.toBe(threeByThree)
+    expect(started).toHaveLength(3)
+    expect(started[2]).toContain('pyraminx.worker')
   })
 })
 

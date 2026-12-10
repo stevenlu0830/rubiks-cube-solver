@@ -290,3 +290,21 @@ export function solvedPyraminx(
     Array<Cell>(PYRAMINX.cellsPerFace).fill(scheme[face]),
   )
 }
+
+/**
+ * The colour each face is once solved, told by the middle pieces: each
+ * never leaves its corner, and shows every colour but the one of the face
+ * opposite it. For a Pyraminx that passes validatePyraminx (validate.ts),
+ * so it works whatever colours the Pyraminx has, and however it's held.
+ */
+export function pyraminxFaceColors(
+  state: CubeState,
+): Record<PyraminxFace, Color> {
+  return Object.fromEntries(
+    PYRAMINX_FACES.map((face) => {
+      const middle = MIDDLES[PYRAMINX_CORNERS.indexOf(OPPOSITE_CORNER[face])]
+      const shown = middle.cells.map((cell) => state[cell])
+      return [face, PYRAMINX.colors.find((color) => !shown.includes(color))!]
+    }),
+  ) as Record<PyraminxFace, Color>
+}

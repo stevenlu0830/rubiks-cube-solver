@@ -58,7 +58,7 @@ describe('CubePicker', () => {
     expect(fiveByFive).toHaveTextContent('5x5Five layers, fixed centres')
   })
 
-  it('links the Pyraminx to its page, marked Coming soon, as it can only be painted so far', () => {
+  it('links the Pyraminx to its page, marked Coming soon, as its solution is only listed so far', () => {
     render(<CubePicker />)
     const pyraminx = within(card('Pyraminx')).getByRole('link')
     expect(pyraminx).toHaveAttribute('href', '#/pyraminx')

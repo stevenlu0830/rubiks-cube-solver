@@ -10,6 +10,7 @@ import {
   PYRAMINX,
 } from '../src/cube/puzzle.ts'
 import { emptyState, solvedState, STANDARD_SCHEME } from '../src/cube/state.ts'
+import { solvedPyraminx } from '../src/pyraminx/pyraminx.ts'
 import { STICKER_COLORS } from '../src/view/colors.ts'
 import { frontCells } from '../src/view/orientation.ts'
 import {
@@ -85,8 +86,21 @@ for (const colorScheme of ['light', 'dark'] as const) {
       ).toBeVisible()
       await expectNoProblems(page)
       // A check's message, with triangles outlined on the map.
-      await page.getByRole('button', { name: 'Check' }).click()
+      await page.getByRole('button', { name: 'Solve' }).click()
       await expect(page.getByRole('status')).toContainText('still blank')
+      await expectNoProblems(page)
+    })
+
+    test('a Pyraminx solution, listed', async ({ page }) => {
+      await page.addInitScript(
+        savedCube,
+        applyMoves(solvedPyraminx(), parseMoves("U r' B L' b R u")),
+      )
+      await page.goto('./#/pyraminx')
+      await page.getByRole('button', { name: 'Solve' }).click()
+      await expect(page.getByRole('status')).toContainText(
+        "Hold your Pyraminx as it's shown, then turn:",
+      )
       await expectNoProblems(page)
     })
 

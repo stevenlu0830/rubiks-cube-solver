@@ -1,4 +1,5 @@
 import { applyMoves, invertMove, type Move } from '../cube/moves.ts'
+import type { CubePuzzle, Puzzle } from '../cube/puzzle.ts'
 import type { CubeState } from '../cube/state.ts'
 import type { Stage } from '../solver/protocol.ts'
 import { holdFor, type Hold } from './hold.ts'
@@ -10,6 +11,15 @@ import { holdFor, type Hold } from './hold.ts'
  * The cube shown is always worked out from the start plus the moves done so
  * far, so jumping to any step is instant and can never get out of step.
  */
+
+/**
+ * True for a puzzle whose solution can be played step by step: every cube.
+ * A Pyraminx's is only listed so far, and its card on the picker says
+ * "Coming soon" until it can be played too.
+ */
+export function canPlayBack(puzzle: Puzzle): puzzle is CubePuzzle {
+  return puzzle.shape === 'cube'
+}
 
 export const SPEEDS = [0.5, 1, 2] as const
 export type Speed = (typeof SPEEDS)[number]

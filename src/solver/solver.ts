@@ -1,9 +1,4 @@
-import {
-  PUZZLE_3X3,
-  type CubePuzzle,
-  type CubeType,
-  type Puzzle,
-} from '../cube/puzzle.ts'
+import { PUZZLE_3X3, type Puzzle, type PuzzleType } from '../cube/puzzle.ts'
 import type { SolveRequest, Solution, SolverMessage } from './protocol.ts'
 
 /**
@@ -31,8 +26,8 @@ export class SolverError extends Error {
   }
 }
 
-/** What to tell the user when solving fails. */
-export function solverErrorMessage(error: unknown): string {
+/** What to tell the user when solving fails: `puzzle` names what they're solving, "cube" or "Pyraminx". */
+export function solverErrorMessage(error: unknown, puzzle = 'cube'): string {
   const code = error instanceof SolverError ? error.code : 'failed'
   switch (code) {
     case 'timeout':
@@ -40,7 +35,7 @@ export function solverErrorMessage(error: unknown): string {
     case 'unavailable':
       return "The solver couldn't start. Check your internet connection, reload the page and try again."
     case 'failed':
-      return "The solver couldn't solve this cube. Please check your painting matches your cube."
+      return `The solver couldn't solve this ${puzzle}. Please check your painting matches your ${puzzle}.`
   }
 }
 
@@ -56,17 +51,19 @@ export interface Solver {
   /** True once the worker has finished setting up, so a solve will be quick. */
   isReady(): boolean
   /**
-   * The moves that solve the cube (see toFaceletString), and for a 4x4 or
-   * 5x5 its stages. Rejects with a SolverError.
+   * The moves that solve the cube (see toFaceletString) or Pyraminx (see
+   * toPyraminxFacelets), and for a 4x4 or 5x5 its stages. Rejects with a
+   * SolverError.
    */
   solve(facelets: string): Promise<Solution>
 }
 
 /**
- * Starts each cube's solver worker. Each `new Worker(new URL(…))` must be
- * written out in full like this, so the build can find the worker's file.
+ * Starts each puzzle's solver worker. Each `new Worker(new URL(…))` must
+ * be written out in full like this, so the build can find the worker's
+ * file.
  */
-const START_WORKER: Record<CubeType, () => WorkerLike> = {
+const START_WORKER: Record<PuzzleType, () => WorkerLike> = {
   '3x3': () =>
     new Worker(new URL('./solver.worker.ts', import.meta.url), {
       type: 'module',
@@ -81,6 +78,10 @@ const START_WORKER: Record<CubeType, () => WorkerLike> = {
     }),
   '5x5': () =>
     new Worker(new URL('./fiveByFive.worker.ts', import.meta.url), {
+      type: 'module',
+    }),
+  pyraminx: () =>
+    new Worker(new URL('./pyraminx.worker.ts', import.meta.url), {
       type: 'module',
     }),
 }
@@ -155,22 +156,14 @@ export function createSolver(
   }
 }
 
-const shared = new Map<CubeType, Solver>()
+const shared = new Map<PuzzleType, Solver>()
 
 /**
- * True for a puzzle the app can solve: every cube. Solving a Pyraminx is
- * still to come, so its page has no Solve or Scan yet.
+ * The app's one solver for each puzzle, started on first use. A puzzle's
+ * page asks for it as soon as it opens, so the setup is usually done
+ * before the user finishes painting.
  */
-export function hasSolver(puzzle: Puzzle): puzzle is CubePuzzle {
-  return puzzle.shape === 'cube'
-}
-
-/**
- * The app's one solver for each cube, started on first use. A cube's page
- * asks for it as soon as it opens, so the setup is usually done before the
- * user finishes painting.
- */
-export function getSolver(puzzle: CubePuzzle = PUZZLE_3X3): Solver {
+export function getSolver(puzzle: Puzzle = PUZZLE_3X3): Solver {
   if (!shared.has(puzzle.name)) {
     shared.set(puzzle.name, createSolver(START_WORKER[puzzle.name]))
   }

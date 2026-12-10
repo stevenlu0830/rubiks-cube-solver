@@ -1,16 +1,23 @@
 import { expect, test, type Page } from '@playwright/test'
 import { applyMoves, parseMoves } from '../src/cube/moves.ts'
 import { PYRAMINX, type Color } from '../src/cube/puzzle.ts'
-import { emptyState } from '../src/cube/state.ts'
+import { emptyState, isSolved, type CubeState } from '../src/cube/state.ts'
+import {
+  PYRAMINX_ORIENTATIONS,
+  pyraminxAsShown,
+} from '../src/pyraminx/orientation.ts'
 import { EDGES, solvedPyraminx } from '../src/pyraminx/pyraminx.ts'
 import { validatePyraminx } from '../src/pyraminx/validate.ts'
+import { toPyraminxFacelets } from '../src/solver/facelets.ts'
+import { solvePyraminx } from '../src/solver/pyraminx.ts'
 import { STICKER_COLORS } from '../src/view/colors.ts'
 import { PyraminxPainter } from './pyraminxPainter.ts'
 
 /**
  * The Pyraminx so far: it can be painted in 3D, swiped round to every
- * face, with a map of all four faces beside it, and checked, but not yet
- * solved or scanned (see the plan's later phases).
+ * face, with a map of all four faces beside it, checked and solved, but
+ * its solution is only listed: it can't yet be played step by step, nor
+ * the Pyraminx scanned (see the plan's later phases).
  */
 
 /**
@@ -37,6 +44,27 @@ const mapColors = (page: Page) =>
     .evaluateAll((triangles) =>
       triangles.map((triangle) => (triangle as SVGElement).style.fill || null),
     )
+
+/**
+ * Reads the listed moves, and checks they solve `pyraminx` held as it's
+ * shown (whichever of its 12 ways round the painting left it), in the
+ * fewest moves: as many as the solver finds for it held any other way.
+ */
+async function expectSolution(page: Page, pyraminx: CubeState) {
+  const listed = page.getByRole('status').locator('strong')
+  await expect(listed).toBeVisible()
+  const moves = parseMoves(await listed.innerText())
+  expect(moves.length).toBeLessThanOrEqual(15)
+  expect(moves).toHaveLength(solvePyraminx(toPyraminxFacelets(pyraminx)).length)
+  expect(
+    PYRAMINX_ORIENTATIONS.some((orientation) =>
+      isSolved(applyMoves(pyraminxAsShown(pyraminx, orientation), moves)),
+    ),
+  ).toBe(true)
+  await expect(page.getByRole('status')).toContainText(
+    `(${moves.length} ${moves.length === 1 ? 'move' : 'moves'}).`,
+  )
+}
 
 const rgb = (hex: string) =>
   `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
@@ -78,11 +106,11 @@ test('opens from its Coming soon card, and paints every face in 3D, kept after a
     MIXED.map((color) => rgb(STICKER_COLORS[color])),
   )
 
-  // Mixed up like this, it can't be a real Pyraminx: Check says why, and
+  // Mixed up like this, it can't be a real Pyraminx: Solve says why, and
   // outlines the triangles to look at, on the map too.
   const check = validatePyraminx(MIXED)
   if (check.valid) throw new Error('MIXED should fail a check')
-  await page.getByRole('button', { name: 'Check' }).click()
+  await page.getByRole('button', { name: 'Solve' }).click()
   await expect(page.getByRole('status')).toContainText(check.message)
   await expect(page.locator('.pyraminx-net-outlined')).toHaveCount(
     check.cells.length,
@@ -114,7 +142,7 @@ test('opens from its Coming soon card, and paints every face in 3D, kept after a
   await expect(page.getByRole('button', { name: 'white, 0/9' })).toBeVisible()
 })
 
-test('finds a flipped edge on a Pyraminx painted in 3D, and passes it once painted the right way round', async ({
+test('finds a flipped edge on a Pyraminx painted in 3D, and solves it once painted the right way round', async ({
   page,
 }) => {
   await page.goto('./#/pyraminx')
@@ -125,7 +153,7 @@ test('finds a flipped edge on a Pyraminx painted in 3D, and passes it once paint
   const painter = new PyraminxPainter(page)
   await painter.paint(flipped)
 
-  await page.getByRole('button', { name: 'Check' }).click()
+  await page.getByRole('button', { name: 'Solve' }).click()
   const status = page.getByRole('status')
   await expect(status).toContainText(
     'An edge is flipped: its two colours are the wrong way round.',
@@ -140,11 +168,39 @@ test('finds a flipped edge on a Pyraminx painted in 3D, and passes it once paint
   fix[b] = real[b]
   await painter.paint(fix)
   await expect(status).toHaveCount(0)
-  await page.getByRole('button', { name: 'Check' }).click()
-  await expect(status).toContainText(
-    'Every check passes: a real Pyraminx could look like this.',
-  )
+  await page.getByRole('button', { name: 'Solve' }).click()
+  await expect(status).toContainText("Hold your Pyraminx as it's shown")
   await expect(page.locator('.pyraminx-net-outlined')).toHaveCount(0)
+  await expectSolution(page, real)
+})
+
+test('solves a scrambled Pyraminx with its own solver, listing the moves', async ({
+  page,
+}) => {
+  await page.goto('./#/pyraminx')
+  const scrambled = applyMoves(
+    solvedPyraminx(),
+    parseMoves("R' B l U' L R' b' U B' u L r'"),
+  )
+  await new PyraminxPainter(page).paint(scrambled)
+  await page.getByRole('button', { name: 'Solve' }).click()
+  const status = page.getByRole('status')
+  await expect(status).toContainText(
+    "U, L, R and B turn a corner's top two layers a third of a turn clockwise",
+  )
+  await expect(status).toContainText('Step-by-step help is coming soon.')
+  await expectSolution(page, scrambled)
+  // Only listed: nothing to play yet.
+  await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0)
+
+  // The Pyraminx's own solver ran, and the 3x3's (cubejs) was never started.
+  const workers = page.workers().map((worker) => worker.url())
+  expect(workers.some((url) => url.includes('pyraminx.worker'))).toBe(true)
+  expect(
+    workers.some((url) =>
+      /(solver|twoByTwo|fourByFour|fiveByFive)\.worker/.test(url),
+    ),
+  ).toBe(false)
 })
 
 test('paints nothing on a tap on the map, which is only a picture, or off the Pyraminx', async ({
