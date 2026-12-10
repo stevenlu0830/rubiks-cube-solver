@@ -11,12 +11,18 @@ import { validatePyraminx } from '../src/pyraminx/validate.ts'
 import { toPyraminxFacelets } from '../src/solver/facelets.ts'
 import { solvePyraminx } from '../src/solver/pyraminx.ts'
 import { STICKER_COLORS } from '../src/view/colors.ts'
+import {
+  cameraIsOff,
+  fakeCamera,
+  pictureWidth,
+  scanEveryPyraminxSide,
+} from './fakeCamera.ts'
 import { PyraminxPainter } from './pyraminxPainter.ts'
 
 /**
  * The Pyraminx: painted in 3D, swiped round to every face, with a map of
- * all four faces beside it, checked, solved, and its solution played step
- * by step. It can't be scanned yet.
+ * all four faces beside it, or scanned with the camera, then checked,
+ * solved, and its solution played step by step.
  */
 
 /**
@@ -131,8 +137,7 @@ test('opens from its card, and paints every face in 3D, kept after a reload', as
     ),
   )
 
-  // Nothing to scan with yet, nor centres to fill.
-  await expect(page.getByRole('button', { name: 'Scan' })).toHaveCount(0)
+  // No centres to fill: its middle pieces twist.
   await expect(page.getByRole('button', { name: 'Fill centres' })).toHaveCount(
     0,
   )
@@ -236,6 +241,54 @@ test('paints a scrambled Pyraminx, solves it with its own solver, and plays it t
   // Solve another: a blank Pyraminx.
   await page.getByRole('button', { name: 'Solve another Pyraminx' }).click()
   await expect(page.getByRole('button', { name: 'yellow, 0/9' })).toBeVisible()
+})
+
+test('scans all four sides of a scrambled Pyraminx by following the instructions, then solves it', async ({
+  page,
+}) => {
+  await page.addInitScript(fakeCamera)
+  await page.goto('./#/pyraminx')
+  const scrambled = applyMoves(
+    solvedPyraminx(),
+    parseMoves("L' u R B' U' r L B b' R' l U"),
+  )
+  await page.getByRole('button', { name: 'Scan' }).click()
+  await expect(
+    page.getByRole('region', { name: 'Scan your Pyraminx' }),
+  ).toBeVisible()
+  await expect.poll(() => pictureWidth(page)).toBe(640)
+  // A triangle to line each side up in, split into 9.
+  await expect(page.locator('.scan-guide polygon')).toBeVisible()
+  await expect(page.locator('.scan-instruction')).toHaveText(
+    /^Hold any side of your Pyraminx up to the camera, a corner on top/,
+  )
+
+  // Held still, each photo takes itself: left, left again, then over.
+  const said = await scanEveryPyraminxSide(page, scrambled)
+  expect(said.map((words) => words.split(',')[0])).toEqual([
+    'Turn your Pyraminx to the left',
+    'Turn your Pyraminx to the left',
+    'Turn your Pyraminx over',
+  ])
+  await expect(page.locator('.scan-instruction')).toContainText(
+    'All four sides are in. Tap Done, then check the Pyraminx and tap Solve.',
+  )
+
+  await page.getByRole('button', { name: 'Done', exact: true }).click()
+  for (const color of PYRAMINX.colors) {
+    await expect(
+      page.getByRole('button', { name: `${color}, 9/9` }),
+    ).toBeVisible()
+  }
+  expect(await saved(page)).toEqual(scrambled)
+  expect(await mapColors(page)).toEqual(
+    scrambled.map((color) => rgb(STICKER_COLORS[color!])),
+  )
+  expect(await cameraIsOff(page)).toBe(true)
+
+  await page.getByRole('button', { name: 'Solve' }).click()
+  await expect(page.getByLabel('How to hold your Pyraminx')).toBeVisible()
+  await expectSteps(page, scrambled)
 })
 
 test('paints nothing on a tap on the map, which is only a picture, or off the Pyraminx', async ({

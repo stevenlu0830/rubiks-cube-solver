@@ -124,17 +124,22 @@ export function repeatedSide(sides: ScannedSides, face: Face): Face | null {
   return others[distances.indexOf(closest)]
 }
 
-/** The side, of `others`, whose squares all read almost the same as `readings`, turned any way. */
-function lookAlikeSide(
+/**
+ * The side, of `others`, whose squares all read almost the same as
+ * `readings`, turned any way: any of the 4 ways a cube's side can be, or
+ * as `waysRound` gives (a Pyraminx's side has 3).
+ */
+export function lookAlikeSide(
   sides: ScannedSides,
   readings: readonly Lab[],
   others: readonly Face[],
+  waysRound: (readings: readonly Lab[]) => Lab[][] = (cells) =>
+    [0, 1, 2, 3].map((turns) => turnCells(cells, turns)),
 ): Face | null {
   let closest: Face | null = null
   let closestDistance = SAME_STICKER
   for (const other of others) {
-    for (let turns = 0; turns < 4; turns++) {
-      const turned = turnCells(sides[other]!.readings, turns)
+    for (const turned of waysRound(sides[other]!.readings)) {
       const furthest = Math.max(
         ...turned.map((reading, n) => colorDistance(reading, readings[n])),
       )

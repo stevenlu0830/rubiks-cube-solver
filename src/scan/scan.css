@@ -65,6 +65,59 @@
   border-bottom: 1px solid rgb(255 255 255 / 0.6);
 }
 
+/*
+ * A Pyraminx's side: a triangle, corner on top. The guide is its box, as
+ * wide as most of the box's shorter side and as tall as a triangle that
+ * wide (√3/2 of it: 0.866). The triangle, the lines across it and the
+ * darkened corners beside it are drawn inside (see TriangleLines).
+ */
+.scan-guide[data-shape='triangles'],
+.scan-dots[data-shape='triangles'] {
+  width: 84cqmin;
+  height: calc(84cqmin * 0.866);
+}
+
+.scan-guide[data-shape='triangles'] {
+  display: block;
+  border: none;
+  border-radius: 0;
+  /* The darkening is drawn round the triangle, rather than the box. */
+  box-shadow: none;
+}
+
+.scan-guide svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.scan-guide-shade {
+  fill: rgb(0 0 0 / 0.4);
+}
+
+.scan-guide-lines,
+.scan-guide-outline {
+  fill: none;
+  vector-effect: non-scaling-stroke;
+}
+
+.scan-guide-lines {
+  stroke: rgb(255 255 255 / 0.6);
+  stroke-width: 1px;
+}
+
+.scan-guide-outline {
+  stroke: #fff;
+  stroke-width: 2px;
+  stroke-linejoin: round;
+  transition: stroke 0.15s;
+}
+
+.viewfinder[data-ready] .scan-guide-outline {
+  stroke: #34c759;
+}
+
 .viewfinder-message {
   position: absolute;
   inset: 0;
@@ -153,6 +206,52 @@
   cursor: pointer;
 }
 
+/*
+ * A Pyraminx's triangles: each dot in the middle of its triangle, a third
+ * of the way up from its flat side. Each is placed in its triangle's box
+ * (see spotOf in Scanner.tsx); the boxes of neighbours overlap, so each
+ * photo's button is cut to its triangle, to tap the right one.
+ */
+.scan-dots[data-shape='triangles'] {
+  display: block;
+}
+
+.scan-dots[data-shape='triangles'] > * {
+  position: absolute;
+  width: calc(100% / 3);
+  height: calc(100% / 3);
+}
+
+.scan-dots[data-shape='triangles'] .scan-dot {
+  position: absolute;
+  left: 50%;
+  top: calc(200% / 3);
+  translate: -50% -50%;
+  width: 36%;
+}
+
+.scan-dots[data-shape='triangles'] [data-points='down'] .scan-dot {
+  top: calc(100% / 3);
+}
+
+.scan-dots-live[data-shape='triangles'] .scan-dot {
+  width: 26%;
+}
+
+.scan-dots[data-shape='triangles'] .scan-square {
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.scan-dots[data-shape='triangles'] .scan-square[data-points='down'] {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+/* Cut to its triangle, a button can't show the usual ring round it when it has focus: its dot does. */
+.scan-dots[data-shape='triangles'] .scan-square:focus-visible .scan-dot {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
 /* Ones the app is unsure of: a dashed ring to check. */
 .scan-dot[data-unsure] {
   outline: 3px dashed #ffc400;
@@ -163,6 +262,10 @@
 .scan-square[aria-pressed='true'] .scan-dot {
   width: 56%;
   border-width: 3px;
+}
+
+.scan-dots[data-shape='triangles'] .scan-square[aria-pressed='true'] .scan-dot {
+  width: 46%;
 }
 
 /* Switches the camera's light on, where the phone lets the page. */

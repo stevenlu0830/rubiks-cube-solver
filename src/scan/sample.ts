@@ -1,11 +1,11 @@
 /**
  * Reading the squares of one side from the camera: 9 on a 3x3, 4 on a 2x2,
- * 16 on a 4x4, 25 on a 5x5.
+ * 16 on a 4x4, 25 on a 5x5, or a Pyraminx's 9 triangles.
  *
  * grabFrame copies the part of the camera's picture under the on-screen
- * guide into a small square of pixels. readSquares then works out one
- * colour for each square. It only needs plain numbers, so tests can make
- * up pictures without a camera.
+ * guide into a small square of pixels. readSquares (or inspectTriangles)
+ * then works out one colour for each square. It only needs plain numbers,
+ * so tests can make up pictures without a camera.
  */
 
 import type { Rgb } from './colorSpace.ts'
@@ -86,7 +86,10 @@ export function grabFrame(
   return context.getImageData(0, 0, GRAB_SIZE, GRAB_SIZE)
 }
 
-/** One square of a picture: its colour, how much of it was glare, and how dark its edge is. */
+/**
+ * One square (or a Pyraminx's triangle) of a picture: its colour, how much
+ * of it was glare, and how dark its edge is.
+ */
 export interface Square {
   color: Rgb
   /** The share of its pixels left out as glare, 0 to 1. */
@@ -137,19 +140,42 @@ function readSquare(
   const down = (n: number) => Math.round((n * height) / size)
   const [left, right] = [across(column + margin), across(column + 1 - margin)]
   const [top, bottom] = [down(row + margin), down(row + 1 - margin)]
-  const colors: Rgb[] = []
-  /** How bright each pixel round the middle is: its brightest channel. */
-  const edges: number[] = []
+  const square = emptyReading()
   for (let y = down(row); y < down(row + 1); y++) {
     for (let x = across(column); x < across(column + 1); x++) {
-      const i = (y * width + x) * 4
-      if (x >= left && x < right && y >= top && y < bottom) {
-        colors.push([data[i], data[i + 1], data[i + 2]])
-      } else {
-        edges.push(Math.max(data[i], data[i + 1], data[i + 2]))
-      }
+      const inMiddle = x >= left && x < right && y >= top && y < bottom
+      addPixel(square, data, (y * width + x) * 4, inMiddle)
     }
   }
+  return squareFrom(square)
+}
+
+/**
+ * The pixels of one square (or triangle) so far: the colours of its
+ * middle, and how bright each pixel round the middle is (its brightest
+ * channel).
+ */
+interface Reading {
+  colors: Rgb[]
+  edges: number[]
+}
+
+const emptyReading = (): Reading => ({ colors: [], edges: [] })
+
+function addPixel(
+  reading: Reading,
+  data: ArrayLike<number>,
+  i: number,
+  inMiddle: boolean,
+) {
+  if (inMiddle) {
+    reading.colors.push([data[i], data[i + 1], data[i + 2]])
+  } else {
+    reading.edges.push(Math.max(data[i], data[i + 1], data[i + 2]))
+  }
+}
+
+function squareFrom({ colors, edges }: Reading): Square {
   const kept = withoutGlare(colors)
   const color = median(kept)
   const middle = Math.max(...color)
@@ -158,6 +184,72 @@ function readSquare(
     glare: (colors.length - kept.length) / colors.length,
     edge: middle > 0 ? Math.max(0, 1 - darkest(edges) / middle) : 0,
   }
+}
+
+/**
+ * How much of each triangle to read: the middle of it, half as big across
+ * as the triangle (a quarter of it), as for a square (see MIDDLE). Its
+ * edges are the black plastic between a Pyraminx's triangles, or part of
+ * the next one if it isn't lined up exactly.
+ */
+const TRIANGLE_MIDDLE = 0.5
+
+/**
+ * Where a point of a picture of a Pyraminx's side is: which of its 9
+ * triangles (numbered as in pyraminx/pyraminx.ts: 0 at the top, then rows
+ * of 3 and 5 from the left), and how far it is from the triangle's nearest
+ * side: 0 on a side, 1 at the very middle. Null outside the side.
+ *
+ * The side is lined up with the triangle guide, a corner on top. The
+ * picture is of the guide's box, which the triangle fills: its top corner
+ * is the middle of the top edge, and its other two corners are the bottom
+ * corners. `x` and `y` are how far across and down the picture the point
+ * is, 0 to 1. (The box is wider than tall, but grabFrame stretches it into
+ * a square picture. That moves every point in proportion, so the same
+ * shares of the way across and down still land in the same triangle.)
+ */
+export function triangleAt(
+  x: number,
+  y: number,
+): { n: number; fromEdge: number } | null {
+  // How many thirds of the way the point is from the top corner towards
+  // the bottom left one (i) and the bottom right one (j), as for
+  // triangleCornerShares in pyraminx/pyraminx.ts.
+  const i = 1.5 * y - 3 * x + 1.5
+  const j = 1.5 * y + 3 * x - 1.5
+  if (i < 0 || j < 0 || i + j >= 3) return null
+  const [wholeI, wholeJ] = [Math.floor(i), Math.floor(j)]
+  const [partI, partJ] = [i - wholeI, j - wholeJ]
+  // Each step of a third along each way makes a diamond of two triangles:
+  // one pointing up, nearer the top corner, and one pointing down.
+  const up = partI + partJ < 1
+  const row = wholeI + wholeJ + (up ? 0 : 1)
+  const along = 2 * wholeJ + (up ? 0 : 1)
+  // How near the point is to each of the triangle's corners, 0 to 1 (all
+  // a third at its very middle): the least is how near it is to a side.
+  const nearness = up
+    ? [1 - partI - partJ, partI, partJ]
+    : [1 - partJ, 1 - partI, partI + partJ - 1]
+  return { n: row * row + along, fromEdge: 3 * Math.min(...nearness) }
+}
+
+/**
+ * Each of the 9 triangles in a picture of a Pyraminx's side, as
+ * inspectSquares does for a cube's squares: numbered as in
+ * pyraminx/pyraminx.ts, 0 at the top. Each is read near its middle (see
+ * triangleAt), away from the black plastic round it.
+ */
+export function inspectTriangles({ data, width, height }: Pixels): Square[] {
+  const triangles = Array.from({ length: 9 }, emptyReading)
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const at = triangleAt((x + 0.5) / width, (y + 0.5) / height)
+      if (!at) continue
+      const inMiddle = at.fromEdge >= 1 - TRIANGLE_MIDDLE
+      addPixel(triangles[at.n], data, (y * width + x) * 4, inMiddle)
+    }
+  }
+  return triangles.map(squareFrom)
 }
 
 /**

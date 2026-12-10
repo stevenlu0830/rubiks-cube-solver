@@ -8,7 +8,8 @@ import {
   PUZZLE_3X3,
   PUZZLE_4X4,
   PUZZLE_5X5,
-  type CubePuzzle,
+  PYRAMINX,
+  type Puzzle,
 } from '../../src/cube/puzzle.ts'
 import {
   centerOf,
@@ -32,6 +33,14 @@ import {
 } from '../../src/view/orientation.ts'
 import type { Rgb } from '../../src/scan/colorSpace.ts'
 import { Scanner } from '../../src/scan/Scanner.tsx'
+import { scanShapeOf } from '../../src/scan/scanShapes.ts'
+import {
+  pyraminxFrontCells,
+  pyraminxScreenSideOf,
+  turnTriangles,
+} from '../../src/scan/pyraminxSides.ts'
+import { frontFace as pyraminxFrontFace } from '../../src/pyraminx/orientation.ts'
+import { scrambledPyraminx } from '../helpers/pyraminx.ts'
 import { turnCells } from '../../src/scan/turnedSides.ts'
 
 /**
@@ -53,8 +62,8 @@ function Harness({
 }: {
   autoPhoto?: boolean
   letters?: boolean
-  /** Which cube the page is for, as SolverPage says. */
-  puzzle?: CubePuzzle
+  /** Which puzzle the page is for, as SolverPage says. */
+  puzzle?: Puzzle
 }) {
   const [orientation, setOrientation] = useState(() => new Quaternion())
   const [cube, setCube] = useState<CubeState>(() => emptyState(puzzle))
@@ -63,7 +72,11 @@ function Harness({
     app.orientation = orientation
     app.cube = cube
     app.swipe = (direction) =>
-      act(() => setOrientation((current) => turnBySwipe(current, direction)))
+      act(() =>
+        setOrientation((current) =>
+          scanShapeOf(puzzle).turnBySwipe(current, direction),
+        ),
+      )
   })
   return (
     <PuzzleContext value={puzzle}>
@@ -1109,6 +1122,201 @@ describe('Scanner', () => {
         for (let i = 0; i < 3; i++) lookThrough()
         expect(screen.getByText('1 of 6 sides')).toBeInTheDocument()
         expect(dots()).toEqual(asCss(side))
+      })
+    })
+
+    describe('a Pyraminx', () => {
+      const SCRAMBLED_PYRAMINX = scrambledPyraminx(8)
+      /** The colours of whichever side of the scrambled Pyraminx faces the camera, corner on top first. */
+      const sideColors = () =>
+        pyraminxFrontCells(app.orientation).map(
+          (cell) => SCRAMBLED_PYRAMINX[cell]!,
+        )
+      const NINE: Color[] = [
+        'red',
+        'green',
+        'blue',
+        'yellow',
+        'red',
+        'green',
+        'blue',
+        'yellow',
+        'red',
+      ]
+
+      it('shows a triangle split into 9, and live dots for its 9 triangles', async () => {
+        render(<Harness puzzle={PYRAMINX} />)
+        await cameraAnswers()
+        expect(guide()).toHaveAttribute('data-shape', 'triangles')
+        expect(guide()!.querySelector('polygon')).not.toBeNull()
+        expect(
+          screen.getByRole('region', { name: 'Scan your Pyraminx' }),
+        ).toBeInTheDocument()
+        expect(instruction()).toBe(
+          'Hold any side of your Pyraminx up to the camera, a corner on top, so it fills the triangle, then take a photo.',
+        )
+        camera.showTriangles(NINE)
+        lookThrough()
+        expect(dots('.scan-dots-live')).toEqual(asCss(NINE))
+        // Each dot in its triangle's box (as % of the guide's, rounded):
+        // the top one, then the first three of the rows of 3 and 5.
+        const spots = [
+          ...document.querySelectorAll<HTMLElement>('.scan-dots-live > span'),
+        ].map(({ style, dataset }) => [
+          Math.round(parseFloat(style.left)),
+          Math.round(parseFloat(style.top)),
+          dataset.points,
+        ])
+        expect(spots).toHaveLength(9)
+        expect(spots.slice(0, 5)).toEqual([
+          [33, 0, 'up'],
+          [17, 33, 'up'],
+          [33, 33, 'down'],
+          [50, 33, 'up'],
+          [0, 67, 'up'],
+        ])
+      })
+
+      it('scans all four sides of a scrambled Pyraminx: left, left again, then over', async () => {
+        render(<Harness puzzle={PYRAMINX} />)
+        await cameraAnswers()
+        const said: string[] = []
+        for (let side = 1; side <= 4; side++) {
+          camera.showTriangles(sideColors())
+          click('Take photo')
+          expect(dots()).toHaveLength(9)
+          expect(screen.getByText(`${side} of 4 sides`)).toBeInTheDocument()
+          if (side < 4) {
+            click('Next side ›')
+            said.push(instruction())
+          }
+        }
+        expect(said).toEqual([
+          'Turn your Pyraminx to the left, so its right side faces you, then take a photo.',
+          'Turn your Pyraminx to the left, so its right side faces you, then take a photo.',
+          'Turn your Pyraminx over, so its bottom side faces you, with the corner that was at the back on top, then take a photo.',
+        ])
+        expect(app.turns).toHaveLength(3)
+        expect(app.cube).toEqual(SCRAMBLED_PYRAMINX)
+        expect(instruction()).toBe(
+          'All four sides are in. Tap Done, then check the Pyraminx and tap Solve.',
+        )
+        // Its map is beside the 3D Pyraminx, not here.
+        expect(document.querySelector('.cube-net')).toBeNull()
+        click('Done')
+        expect(app.done).toHaveBeenCalled()
+      })
+
+      it("names its triangles by row, and lets the user pick one's colour", async () => {
+        render(<Harness puzzle={PYRAMINX} />)
+        await cameraAnswers()
+        camera.showTriangles(NINE)
+        click('Take photo')
+        const triangles = within(
+          screen.getByRole('group', {
+            name: 'Colours read: tap a triangle to change it',
+          }),
+        ).getAllByRole('button')
+        expect(
+          triangles.map((triangle) => triangle.getAttribute('aria-label')),
+        ).toEqual([
+          'top: red',
+          'row 2, triangle 1: green',
+          'row 2, triangle 2: blue',
+          'row 2, triangle 3: yellow',
+          'row 3, triangle 1: red',
+          'row 3, triangle 2: green',
+          'row 3, triangle 3: blue',
+          'row 3, triangle 4: yellow',
+          'row 3, triangle 5: red',
+        ])
+        expect(heard()).toMatch(
+          /^Colours read, row by row: red; green, blue, yellow; red, green, blue, yellow, red\. /,
+        )
+        fireEvent.click(triangles[3])
+        expect(
+          screen.getByText('Pick the colour of triangle 3 in row 2:'),
+        ).toBeInTheDocument()
+        // Only the Pyraminx's four colours to pick from.
+        const palette = screen.getByRole('group', {
+          name: 'Colour for this triangle',
+        })
+        expect(within(palette).getAllByRole('button')).toHaveLength(4)
+        fireEvent.click(within(palette).getByRole('button', { name: /^red/ }))
+        expect(app.cube[pyraminxFrontCells(new Quaternion())[3]]).toBe('red')
+
+        fireEvent.click(triangles[0])
+        expect(
+          screen.getByText('Pick the colour of the top triangle:'),
+        ).toBeInTheDocument()
+      })
+
+      it('says when a photo looks like a side already scanned, naming it by where it is', async () => {
+        render(<Harness puzzle={PYRAMINX} />)
+        await cameraAnswers()
+        camera.showTriangles(sideColors())
+        click('Take photo')
+        click('Next side ›') // the side just scanned goes to the left
+        // The real Pyraminx wasn't turned: the same side again, but held turned.
+        camera.showTriangles(
+          turnTriangles(pyraminxFrontCells(new Quaternion()), 1).map(
+            (cell) => SCRAMBLED_PYRAMINX[cell]!,
+          ),
+        )
+        click('Take photo')
+        expect(instruction()).toBe(
+          "This looks like the left side, which you've already scanned. If it is, turn your Pyraminx to match the one below, then retake.",
+        )
+      })
+
+      it('says which side looks turned by where it is, and turns it back', async () => {
+        render(<Harness puzzle={PYRAMINX} />)
+        await cameraAnswers()
+        let turnedFace = null as ReturnType<typeof pyraminxFrontFace> | null
+        for (let side = 1; side <= 4; side++) {
+          let shows = pyraminxFrontCells(app.orientation)
+          if (side === 2) {
+            // The real Pyraminx held a third of a turn round from the 3D one.
+            shows = turnTriangles(shows, 1)
+            turnedFace = pyraminxFrontFace(app.orientation)
+          }
+          camera.showTriangles(shows.map((cell) => SCRAMBLED_PYRAMINX[cell]!))
+          click('Take photo')
+          if (side < 4) click('Next side ›')
+        }
+        expect(app.cube).not.toEqual(SCRAMBLED_PYRAMINX)
+        const where = pyraminxScreenSideOf(app.orientation, turnedFace!)
+        expect(instruction()).toBe(`The ${where} side looks turned. Fix it?`)
+        click('Fix it')
+        expect(app.cube).toEqual(SCRAMBLED_PYRAMINX)
+        expect(instruction()).toBe(
+          'All four sides are in. Tap Done, then check the Pyraminx and tap Solve.',
+        )
+      })
+
+      it('takes a photo by itself with Auto photo on, but only of a Pyraminx', async () => {
+        render(<Harness puzzle={PYRAMINX} autoPhoto />)
+        await cameraAnswers()
+        camera.showTriangles(NINE, { plastic: false }) // a flat picture
+        for (let i = 0; i < 4; i++) lookThrough()
+        expect(screen.getByText('0 of 4 sides')).toBeInTheDocument()
+
+        camera.showTriangles(NINE)
+        for (let i = 0; i < 3; i++) lookThrough()
+        expect(screen.getByText('1 of 4 sides')).toBeInTheDocument()
+        expect(dots()).toEqual(asCss(NINE))
+      })
+
+      it('says to turn the side to the camera with a camera facing you', async () => {
+        removeFakeCamera()
+        camera = fakeCamera({ facing: 'user' })
+        render(<Harness puzzle={PYRAMINX} />)
+        await cameraAnswers()
+        click('Take photo')
+        click('Next side ›')
+        expect(instruction()).toBe(
+          'Turn your Pyraminx to the left, so the side on your left faces the camera, then take a photo.',
+        )
       })
     })
 

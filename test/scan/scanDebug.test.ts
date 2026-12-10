@@ -22,6 +22,16 @@ import {
   type RecordedScan,
 } from '../../src/scan/scanDebug.ts'
 import { SCRAMBLED_4X4 } from '../helpers/fourByFour.ts'
+import { Quaternion } from 'three'
+import { PYRAMINX } from '../../src/cube/puzzle.ts'
+import { frontFace as pyraminxFrontFace } from '../../src/pyraminx/orientation.ts'
+import {
+  pyraminxFrontCells,
+  readScannedPyraminx,
+  turnPyraminxBySwipe,
+} from '../../src/scan/pyraminxSides.ts'
+import type { ScannedSides } from '../../src/scan/sides.ts'
+import { scrambledPyraminx } from '../helpers/pyraminx.ts'
 
 const GREEN: Rgb = [0, 155, 72]
 const WHITE: Rgb = [255, 255, 255]
@@ -240,5 +250,55 @@ describe('checkRecordedScans on a 4x4', () => {
       sides,
     }
     expect(checkRecordedScans([scan])).toEqual({ squares: 96, misreads: [] })
+  })
+})
+
+describe('a Pyraminx scan', () => {
+  const pyraminx = scrambledPyraminx(12)
+  /** Its four sides photographed as the app takes them, in brand colours. */
+  function photographed() {
+    const sides: ScannedSides = {}
+    let orientation = new Quaternion()
+    for (const swipes of [[], ['left'], ['left'], ['up']] as const) {
+      orientation = swipes.reduce(turnPyraminxBySwipe, orientation)
+      const cells = pyraminxFrontCells(orientation)
+      const rgb = cells.map((cell) => {
+        const hex = STICKER_COLORS[pyraminx[cell]!]
+        return [1, 3, 5].map((i) =>
+          parseInt(hex.slice(i, i + 2), 16),
+        ) as unknown as Rgb
+      })
+      sides[pyraminxFrontFace(orientation)] = {
+        cells,
+        rgb,
+        readings: rgb.map(rgbToLab),
+      }
+    }
+    return sides
+  }
+
+  it('is recorded as a Pyraminx, though its sides have 9 like a 3x3', () => {
+    const sides = photographed()
+    const scan = recordScan(
+      'scan-p',
+      'daylight',
+      sides,
+      readScannedPyraminx(sides),
+      PYRAMINX,
+    )
+    expect(scan.cube).toBe('pyraminx')
+    expect(Object.keys(scan.sides).sort()).toEqual(['D', 'F', 'L', 'R'])
+  })
+
+  it('is named afresh as a Pyraminx, with only its four colours', () => {
+    const sides = photographed()
+    const scan = recordScan(
+      'scan-p',
+      'daylight',
+      sides,
+      readScannedPyraminx(sides),
+      PYRAMINX,
+    )
+    expect(checkRecordedScans([scan])).toEqual({ squares: 36, misreads: [] })
   })
 })

@@ -26,6 +26,7 @@ import { PyraminxView } from './pyraminx/PyraminxView.tsx'
 import { validatePyraminx } from './pyraminx/validate.ts'
 import { hashFor, pageHeading } from './routes.ts'
 import { canOfferCamera } from './scan/camera.ts'
+import { pyraminxFrontCells } from './scan/pyraminxSides.ts'
 import { CameraIcon, Scanner } from './scan/Scanner.tsx'
 import {
   loadSettings,
@@ -63,9 +64,8 @@ type Solve = SolveStage | { stage: 'playing'; playback: Playback }
  * The page for one puzzle: paint or scan it, check it, and step through the
  * solution. The page for picking a puzzle links here.
  *
- * A Pyraminx is painted in 3D, with a map of all four faces beside it,
- * which stays there while solving. It can't be scanned yet, so its page
- * has no Scan button.
+ * A Pyraminx is painted (or scanned) in 3D, with a map of all four faces
+ * beside it, which stays there while scanning and solving.
  */
 export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
   const puzzle = PUZZLES[type]
@@ -149,8 +149,10 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
   /** While scanning: the side facing the user, which the next photo will fill. */
   const scanSide = useMemo(
     () =>
-      scanning && puzzle.shape === 'cube'
-        ? frontCells(orientation, puzzle)
+      scanning
+        ? puzzle.shape === 'cube'
+          ? frontCells(orientation, puzzle)
+          : pyraminxFrontCells(orientation)
         : undefined,
     [scanning, orientation, puzzle],
   )
@@ -309,11 +311,16 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
             <>
               <PyraminxView
                 state={shownCube}
-                onCellTap={(cell) => {
-                  dispatch({ type: 'paint', cell, color })
-                  feel('tap')
-                }}
-                highlight={problemCells}
+                // No painting while scanning: there's no palette to pick a colour from.
+                onCellTap={
+                  scanning
+                    ? undefined
+                    : (cell) => {
+                        dispatch({ type: 'paint', cell, color })
+                        feel('tap')
+                      }
+                }
+                highlight={problemCells ?? scanSide}
                 orientation={orientation}
                 onOrientationChange={setOrientation}
                 disabled={status?.stage === 'solving'}
@@ -328,7 +335,7 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
               <div className="pyraminx-map">
                 <PyraminxNet
                   state={shownCube}
-                  highlight={problemCells}
+                  highlight={problemCells ?? scanSide}
                   letters={settings.letters}
                   turn={nextMove as PyraminxMove | null}
                 />
@@ -397,8 +404,7 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
               </button>
             </nav>
             <div className="main-actions">
-              {/* A Pyraminx can't be scanned yet. */}
-              {puzzle.shape === 'cube' && canOfferCamera() && (
+              {canOfferCamera() && (
                 <button
                   type="button"
                   className="scan-button"

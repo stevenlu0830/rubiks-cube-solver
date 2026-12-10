@@ -18,8 +18,7 @@ export function usePuzzle(): Puzzle {
 
 /**
  * The cube the page is for, for parts of the page only a cube has (its 3D
- * view, its map, the camera scan). Throws on a Pyraminx's page, which never
- * shows them.
+ * view, its map). Throws on a Pyraminx's page, which never shows them.
  */
 export function useCubePuzzle(): CubePuzzle {
   const puzzle = usePuzzle()

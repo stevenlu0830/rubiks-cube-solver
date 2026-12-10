@@ -20,7 +20,13 @@ import {
   SCRAMBLED_4X4,
   SCRAMBLED_5X5,
 } from './cubes.ts'
-import { fakeCamera, scanEverySide, showSide } from './fakeCamera.ts'
+import {
+  fakeCamera,
+  scanEveryPyraminxSide,
+  scanEverySide,
+  showSide,
+} from './fakeCamera.ts'
+import { pyraminxFrontCells } from '../src/scan/pyraminxSides.ts'
 import { PyraminxPainter } from './pyraminxPainter.ts'
 
 /**
@@ -30,6 +36,12 @@ import { PyraminxPainter } from './pyraminxPainter.ts'
  */
 
 const WCAG_AA = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']
+
+/** A Pyraminx a real one could be, to scan. */
+const SCRAMBLED_PYRAMINX = applyMoves(
+  solvedPyraminx(),
+  parseMoves("R' B l U' L R' b' U B' u L r'"),
+)
 
 async function expectNoProblems(page: Page) {
   const { violations } = await new AxeBuilder({ page })
@@ -475,6 +487,51 @@ for (const colorScheme of ['light', 'dark'] as const) {
         /The \w+ side looks turned\. Fix it\?/,
       )
       await expect(page.getByRole('button', { name: 'Fix it' })).toBeVisible()
+      await expectNoProblems(page)
+    })
+
+    test('the Pyraminx scan screen, a photo, and fixing a triangle', async ({
+      page,
+    }) => {
+      await page.addInitScript(fakeCamera)
+      await page.goto('./#/pyraminx')
+      await page.getByRole('button', { name: 'Scan' }).click()
+      await expect(page.locator('.scan-guide polygon')).toBeVisible()
+      await expectNoProblems(page)
+      await showSide(
+        page,
+        pyraminxFrontCells(new Quaternion()).map(
+          (cell) => STICKER_COLORS[SCRAMBLED_PYRAMINX[cell]!],
+        ),
+        { triangles: true },
+      )
+      await expect(page.getByText('1 of 4 sides')).toBeVisible() // Auto photo
+      await expect(page.locator('.scan-dot')).toHaveCount(9)
+      await expectNoProblems(page)
+
+      await page.getByRole('button', { name: /^row 2, triangle 3:/ }).click()
+      await expect(
+        page.getByText('Pick the colour of triangle 3 in row 2:'),
+      ).toBeVisible()
+      await expectNoProblems(page)
+    })
+
+    test('a Pyraminx side held turned, and its Fix it button', async ({
+      page,
+    }) => {
+      await page.addInitScript(fakeCamera)
+      await page.goto('./#/pyraminx')
+      await page.getByRole('button', { name: 'Scan' }).click()
+      await scanEveryPyraminxSide(page, SCRAMBLED_PYRAMINX, {
+        firstSideTurned: 1,
+      })
+      await expect(page.locator('.scan-instruction')).toContainText(
+        /The \w+ side looks turned\. Fix it\?/,
+      )
+      await page.getByRole('button', { name: 'Fix it' }).click()
+      await expect(page.locator('.scan-instruction')).toContainText(
+        'All four sides are in.',
+      )
       await expectNoProblems(page)
     })
 

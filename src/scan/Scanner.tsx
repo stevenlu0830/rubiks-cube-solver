@@ -10,27 +10,19 @@ import {
   type Ref,
 } from 'react'
 import type { Quaternion } from 'three'
-import type { CubePuzzle } from '../cube/puzzle.ts'
 import {
-  centerOf,
   colorCounts,
-  FACES,
   type Color,
   type CubeState,
   type Face,
 } from '../cube/state.ts'
 import { Palette } from '../editor/Palette.tsx'
-import { useCubePuzzle } from '../puzzleContext.ts'
+import { usePuzzle } from '../puzzleContext.ts'
+import { pointsUp, rowOf } from '../pyraminx/pyraminx.ts'
 import { CubeNet } from '../solve/CubeNet.tsx'
 import { COLOR_LETTERS, LETTER_INK, STICKER_COLORS } from '../view/colors.ts'
 import type { SwipeDirection } from '../view/gestures.ts'
-import {
-  cubeAsShown,
-  frontCells,
-  frontFace,
-  screenSideOf,
-  turnBySwipe,
-} from '../view/orientation.ts'
+import { cubeAsShown } from '../view/orientation.ts'
 import {
   CameraError,
   cameraErrorMessage,
@@ -48,7 +40,7 @@ import {
   PROBLEM_MESSAGES,
   type PictureProblem,
 } from './problems.ts'
-import { grabFrame, inspectSquares, type Square } from './sample.ts'
+import { grabFrame, type Pixels, type Square } from './sample.ts'
 import { ScanDebugPanel } from './ScanDebugPanel.tsx'
 import {
   isScanDebug,
@@ -56,15 +48,8 @@ import {
   saveRecordedScan,
   type Light,
 } from './scanDebug.ts'
-import {
-  nextSideTurns,
-  readScannedCube,
-  repeatedSide,
-  turnInstruction,
-  type Fixes,
-  type ScannedSides,
-} from './sides.ts'
-import { findTurnedSides, turnSides } from './turnedSides.ts'
+import { scanShapeOf, type Guide } from './scanShapes.ts'
+import type { Fixes, ScannedSides } from './sides.ts'
 import './scan.css'
 
 /** How often the live dots and warnings update while lining a side up. */
@@ -73,45 +58,8 @@ const LOOK_EVERY_MS = 250
 /** With Auto photo on: how long a side must stay still and clear before its photo is taken. */
 const AUTO_PHOTO_MS = 500
 
-/** A bigger cube's squares, too many to name by words alone: by row and column, counted from the top left. */
-function byRowAndColumn(size: number): string[] {
-  return Array.from(
-    { length: size * size },
-    (_, n) => `row ${Math.floor(n / size) + 1}, column ${(n % size) + 1}`,
-  )
-}
-
-/**
- * The squares of a side, by name, for screen readers: a 3x3's 9, a 2x2's
- * 4, a 4x4's 16 or a 5x5's 25 (see byRowAndColumn).
- */
-const SQUARE_NAMES: Record<CubePuzzle['size'], readonly string[]> = {
-  3: [
-    'top left',
-    'top',
-    'top right',
-    'left',
-    'centre',
-    'right',
-    'bottom left',
-    'bottom',
-    'bottom right',
-  ],
-  2: ['top left', 'top right', 'bottom left', 'bottom right'],
-  4: byRowAndColumn(4),
-  5: byRowAndColumn(5),
-}
-
-/**
- * A square by its name, mid-sentence: "the top left square", or "the
- * square in row 2, column 3".
- */
-function theSquare(name: string): string {
-  return name.startsWith('row') ? `the square in ${name}` : `the ${name} square`
-}
-
 interface ScannerProps {
-  /** The painted cube, for the map of all six sides. */
+  /** The painted cube (or Pyraminx), for the map of all six sides. */
   cube: CubeState
   /** Which way round the 3D cube is shown: its front is the side to photograph. */
   orientation: Quaternion
@@ -145,6 +93,9 @@ interface Look {
  * (3×3, or 2×2 for a 2x2, 4×4 for a 4x4, 5×5 for a 5x5) to line one side
  * up in, and the buttons to photograph each side in turn. The camera is on
  * only while this is shown and the app is on screen.
+ *
+ * A Pyraminx is scanned the same way, with a triangle split into 9 to line
+ * each of its four sides up in (see scanShapes.ts for what differs).
  */
 export function Scanner({
   cube,
@@ -155,8 +106,9 @@ export function Scanner({
   letters = false,
   autoPhoto = false,
 }: ScannerProps) {
-  const puzzle = useCubePuzzle()
-  const squareNames = SQUARE_NAMES[puzzle.size]
+  const puzzle = usePuzzle()
+  const shape = useMemo(() => scanShapeOf(puzzle), [puzzle])
+  const { noun, squareNames } = shape
   const visible = usePageVisible()
   // Try again bumps this: a new key starts a new CameraView, so a fresh camera.
   const [attempt, setAttempt] = useState(0)
@@ -186,46 +138,51 @@ export function Scanner({
   const [scanId] = useState(() => new Date().toISOString())
   const [light, setLight] = useState<Light>('daylight')
 
-  const front = frontFace(orientation)
+  const front = shape.frontFace(orientation)
   const frozen = photoAt === orientation && sides[front] !== undefined
-  const named = useMemo(() => readScannedCube(sides, fixes), [sides, fixes])
-  const scanned = new Set(FACES.filter((face) => sides[face]))
-  const allScanned = scanned.size === FACES.length
+  const named = useMemo(() => shape.read(sides, fixes), [shape, sides, fixes])
+  const scanned = new Set(shape.faces.filter((face) => sides[face]))
+  const allScanned = scanned.size === shape.faces.length
   const photo = frozen
     ? sides[front]!.cells.map((cell) => ({ cell, ...named.get(cell)! }))
     : null
   const unsure = photo?.filter((square) => square.unsure).length ?? 0
-  const repeat = frozen ? repeatedSide(sides, front) : null
+  const repeat = frozen ? shape.repeatedSide(sides, front) : null
   const liveColors =
     live && !frozen && lastLook?.orientation === orientation ? lastLook : null
   const facingYou = live?.facingYou ?? false
-  // Once all six are in, a side photographed turned round can be spotted.
-  const turned = useMemo(() => findTurnedSides(sides, named), [sides, named])
-  const turnedNames = FACES.filter((face) => turned?.[face]).map(sideName)
+  // Once every side is in, a side photographed turned round can be spotted.
+  const turned = useMemo(
+    () => shape.findTurnedSides(sides, named),
+    [shape, sides, named],
+  )
+  const turnedNames = shape.faces.filter((face) => turned?.[face]).map(sideName)
 
   /**
    * A side, to name it to the user: a 3x3's or 5x5's by its centre's
-   * colour ("the green side"); a 2x2's or 4x4's, with no fixed centre to
-   * say, by where it is on screen now ("the left side").
+   * colour ("the green side"); a 2x2's, 4x4's or Pyraminx's, with no fixed
+   * centre to say, by where it is on screen now ("the left side").
    */
   function sideName(face: Face): string {
-    return puzzle.hasCenters
-      ? named.get(sides[face]!.cells[centerOf(puzzle)])!.color
-      : screenSideOf(orientation, face)
+    return shape.center !== null
+      ? named.get(sides[face]!.cells[shape.center])!.color
+      : shape.screenSideOf(orientation, face)
   }
 
   /** Paints every scanned square (a new photo can change earlier sides), as one Undo step. */
   function paint(nextSides: ScannedSides, nextFixes: Fixes, nextLight = light) {
-    const nextNamed = readScannedCube(nextSides, nextFixes)
+    const nextNamed = shape.read(nextSides, nextFixes)
     onPaint([...nextNamed].map(([cell, { color }]) => [cell, color]))
     if (debug) {
-      saveRecordedScan(recordScan(scanId, nextLight, nextSides, nextNamed))
+      saveRecordedScan(
+        recordScan(scanId, nextLight, nextSides, nextNamed, puzzle),
+      )
     }
   }
 
   function takePhoto(squares = camera.current?.look()) {
     if (!squares) return // no picture yet
-    const cells = frontCells(orientation, puzzle)
+    const cells = shape.frontCells(orientation)
     const rgb = squares.map((square) => square.color)
     const nextSides = {
       ...sides,
@@ -250,7 +207,7 @@ export function Scanner({
   /** Turns the sides that look photographed turned back round. */
   function turnBack() {
     if (!turned) return
-    const next = turnSides(sides, fixes, turned)
+    const next = shape.turnSides(sides, fixes, turned)
     setSides(next.sides)
     setFixes(next.fixes)
     setPicking(null)
@@ -264,9 +221,9 @@ export function Scanner({
 
   function nextSide() {
     retake()
-    const swipes = nextSideTurns(orientation, scanned)
+    const swipes = shape.nextSideTurns(orientation, scanned)
     if (!swipes || swipes.length === 0) return
-    const to = swipes.reduce(turnBySwipe, orientation)
+    const to = swipes.reduce(shape.turnBySwipe, orientation)
     setTurn({ to, swipes })
     onTurn(to)
   }
@@ -278,9 +235,9 @@ export function Scanner({
     const squares = camera.current?.look()
     if (!squares) return null
     const readings = squares.map(({ color }) => rgbToLab(color))
-    const cells = frontCells(orientation, puzzle)
+    const cells = shape.frontCells(orientation)
     const preview = { ...sides, [front]: { cells, rgb: [], readings } }
-    const previewNamed = readScannedCube(preview, withoutCells(fixes, cells))
+    const previewNamed = shape.read(preview, withoutCells(fixes, cells))
     const colors = cells.map((cell) => previewNamed.get(cell)!.color)
     const problem = pictureProblem(
       squares,
@@ -298,7 +255,7 @@ export function Scanner({
       sides[front] === undefined &&
       steady > 0 &&
       looksLikeSide(squares) &&
-      repeatedSide(preview, front) === null
+      shape.repeatedSide(preview, front) === null
     if (ready && steady * LOOK_EVERY_MS >= AUTO_PHOTO_MS) {
       takePhoto(squares)
       return null
@@ -317,13 +274,13 @@ export function Scanner({
   }, [isLive, frozen])
 
   // A laptop's camera faces you, so the side to photograph faces it, not you.
-  const toCamera = 'Turn your cube so the side outlined below faces the camera'
+  const toCamera = `Turn your ${noun} so the side outlined below faces the camera`
   const lineUp = facingYou
     ? toCamera
-    : 'Turn your cube the same way as the one below, so the outlined side faces you'
+    : `Turn your ${noun} the same way as the one below, so the outlined side faces you`
   const lineUpAgain = facingYou
     ? toCamera
-    : 'Turn your cube to match the one below'
+    : `Turn your ${noun} to match the one below`
   const thenPhoto = autoPhoto
     ? 'then hold it still for a photo'
     : 'then take a photo'
@@ -335,33 +292,33 @@ export function Scanner({
 
   function instruction(): string {
     if (photo) {
-      if (repeat && puzzle.hasCenters) {
+      if (repeat && shape.center !== null) {
         return `You've already scanned the ${sideName(repeat)} side. ${lineUpAgain}, then retake.`
       }
       if (repeat) {
-        // Two sides of a 2x2 (or, very rarely, a 4x4) can look alike, so
-        // it might not be a repeat.
+        // Two sides of a 2x2 or Pyraminx (or, very rarely, a 4x4) can look
+        // alike, so it might not be a repeat.
         return `This looks like the ${sideName(repeat)} side, which you've already scanned. If it is, ${lowerFirst(lineUpAgain)}, then retake.`
       }
       if (turnedText) return turnedText
       if (unsure > 0) {
-        return `${unsure === 1 ? '1 square' : `${unsure} squares`} might be wrong (outlined). Tap one to pick its colour.`
+        return `${unsure === 1 ? `1 ${shape.piece}` : `${unsure} ${shape.piece}s`} might be wrong (outlined). Tap one to pick its colour.`
       }
       return allScanned
-        ? 'All six sides are in. Tap Done, then check the cube and tap Solve.'
+        ? `All ${shape.sideCount} sides are in. Tap Done, then check the ${noun} and tap Solve.`
         : 'Check the colours. If one is wrong, tap it to pick the right colour, or retake the photo.'
     }
     if (turnedText) return turnedText
     if (scanned.size === 0) {
-      return `Hold any side of your cube up to the camera so it fills the grid, ${thenPhoto}.`
+      return `${shape.holdUp}, ${thenPhoto}.`
     }
     if (scanned.has(front)) {
       return allScanned
-        ? 'All six sides are in. Take another photo to replace this side, or tap Done.'
+        ? `All ${shape.sideCount} sides are in. Take another photo to replace this side, or tap Done.`
         : 'This side is done. Take another photo to replace it, or go to the next side.'
     }
     if (turn?.to === orientation) {
-      return `${turnInstruction(turn.swipes, { facingYou })}, ${thenPhoto}.`
+      return `${shape.turnInstruction(turn.swipes, { facingYou })}, ${thenPhoto}.`
     }
     return `${lineUp}, ${thenPhoto}.`
   }
@@ -385,20 +342,25 @@ export function Scanner({
   const pickingSquare = photo?.findIndex(({ cell }) => cell === picking) ?? -1
 
   return (
-    <section className="scanner" aria-label="Scan your cube">
+    <section className="scanner" aria-label={`Scan your ${noun}`}>
       <div
         className="viewfinder"
         data-mirrored={facingYou || undefined}
         data-ready={liveColors?.ready || undefined}
-        // Squares along each edge of the grid, for scan.css.
-        style={{ '--grid': puzzle.size } as CSSProperties}
+        // Squares (or triangles) along each edge of the guide, for scan.css.
+        style={
+          {
+            '--grid': shape.guide.shape === 'squares' ? shape.guide.size : 3,
+          } as CSSProperties
+        }
       >
         {/* Off while the app is in the background: saves battery, and frees the camera for other apps. */}
         {visible && (
           <CameraView
             key={attempt}
             ref={camera}
-            size={puzzle.size}
+            guide={shape.guide}
+            inspect={shape.inspect}
             frozen={frozen}
             onLive={setLive}
             onRetry={() => setAttempt((n) => n + 1)}
@@ -407,6 +369,8 @@ export function Scanner({
         {live && photo && (
           <PhotoSquares
             squares={photo}
+            guide={shape.guide}
+            piece={shape.piece}
             names={squareNames}
             picking={picking}
             onPick={(cell) => setPicking(cell === picking ? null : cell)}
@@ -414,9 +378,13 @@ export function Scanner({
           />
         )}
         {liveColors && (
-          <div className="scan-dots scan-dots-live" aria-hidden="true">
+          <div
+            className="scan-dots scan-dots-live"
+            data-shape={shape.guide.shape}
+            aria-hidden="true"
+          >
             {liveColors.colors.map((color, n) => (
-              <span key={n}>
+              <span key={n} {...spotOf(shape.guide, n)}>
                 <Dot color={color} letters={letters} />
               </span>
             ))}
@@ -430,9 +398,11 @@ export function Scanner({
       </div>
       {picking !== null && pickingSquare >= 0 ? (
         <div className="scan-picker">
-          <p>Pick the colour of {theSquare(squareNames[pickingSquare])}:</p>
+          <p>
+            Pick the colour of {shape.theSquare(squareNames[pickingSquare])}:
+          </p>
           <Palette
-            label="Colour for this square"
+            label={`Colour for this ${shape.piece}`}
             selected={named.get(picking)!.color}
             counts={colorCounts(cube)}
             onSelect={(color) => fix(picking, color)}
@@ -475,10 +445,13 @@ export function Scanner({
         </div>
       )}
       <div className="scan-progress">
-        <CubeNet state={cubeAsShown(cube, orientation)} activeFace="F" />
+        {/* A Pyraminx's map is beside the 3D one already, with the side to scan outlined. */}
+        {puzzle.shape === 'cube' && (
+          <CubeNet state={cubeAsShown(cube, orientation)} activeFace="F" />
+        )}
         <div>
           <p className="scan-count">
-            {scanned.size} of {FACES.length} sides
+            {scanned.size} of {shape.faces.length} sides
           </p>
           <p
             className="scan-instruction"
@@ -488,7 +461,7 @@ export function Scanner({
             {/* Screen readers hear what each photo read, then what to do. */}
             {photo && (
               <span className="visually-hidden">
-                {describePhoto(photo, puzzle.size)}{' '}
+                {describePhoto(photo, shape.rows)}{' '}
               </span>
             )}
             {instruction()}
@@ -508,15 +481,45 @@ export function Scanner({
   )
 }
 
-/** What a photo read, for screen readers: "Colours read, row by row: red, white, blue; …". */
-function describePhoto(squares: readonly Classified[], size: number): string {
-  const rows = Array.from({ length: size }, (_, row) =>
+/**
+ * What a photo read, for screen readers: "Colours read, row by row: red,
+ * white, blue; …". `rows`: how many squares are in each row.
+ */
+function describePhoto(
+  squares: readonly Classified[],
+  rows: readonly number[],
+): string {
+  const starts = rows.map((_, row) =>
+    rows.slice(0, row).reduce((sum, length) => sum + length, 0),
+  )
+  const read = rows.map((length, row) =>
     squares
-      .slice(row * size, (row + 1) * size)
+      .slice(starts[row], starts[row] + length)
       .map(({ color, unsure }) => (unsure ? `${color} (not sure)` : color))
       .join(', '),
   )
-  return `Colours read, row by row: ${rows.join('; ')}.`
+  return `Colours read, row by row: ${read.join('; ')}.`
+}
+
+/**
+ * Where a square's dot goes, for a Pyraminx's triangles: its triangle's
+ * box, as shares of the guide's, and which way it points (scan.css puts
+ * the dot in the triangle's middle). A grid's squares go in order, so
+ * they need nothing.
+ */
+function spotOf(
+  guide: Guide,
+  n: number,
+): { style?: CSSProperties; 'data-points'?: 'up' | 'down' } {
+  if (guide.shape === 'squares') return {}
+  const { row, along } = rowOf(n)
+  return {
+    style: {
+      left: `${50 + ((along - row - 1) * 100) / 6}%`,
+      top: `${(row * 100) / 3}%`,
+    },
+    'data-points': pointsUp(n) ? 'up' : 'down',
+  }
 }
 
 /** "Turn your cube" → "turn your cube", to go mid-sentence. */
@@ -561,6 +564,9 @@ function Dot({
 
 interface PhotoSquaresProps {
   squares: (Classified & { cell: number })[]
+  guide: Guide
+  /** What they are, in words: "square" or "triangle". */
+  piece: string
   /** Each square's name, for screen readers. */
   names: readonly string[]
   picking: number | null
@@ -574,6 +580,8 @@ interface PhotoSquaresProps {
  */
 function PhotoSquares({
   squares,
+  guide,
+  piece,
   names,
   picking,
   onPick,
@@ -582,14 +590,16 @@ function PhotoSquares({
   return (
     <div
       className="scan-dots"
+      data-shape={guide.shape}
       role="group"
-      aria-label="Colours read: tap a square to change it"
+      aria-label={`Colours read: tap a ${piece} to change it`}
     >
       {squares.map(({ cell, color, unsure }, n) => (
         <button
           key={cell}
           type="button"
           className="scan-square"
+          {...spotOf(guide, n)}
           aria-pressed={cell === picking}
           aria-label={`${names[n]}: ${color}${unsure ? ', not sure' : ''}`}
           onClick={() => onPick(cell)}
@@ -613,8 +623,10 @@ interface CameraHandle {
 
 interface CameraViewProps {
   ref: Ref<CameraHandle>
-  /** Squares along each edge of the guide: 3 for a 3x3, 2 for a 2x2, 4 for a 4x4, 5 for a 5x5. */
-  size: number
+  /** The guide to line a side up in: a grid of squares, or a Pyraminx's triangle. */
+  guide: Guide
+  /** Reads the squares (or triangles) in the guide. */
+  inspect: (pixels: Pixels) => Square[]
   /** Hold the picture still, for a photo. */
   frozen: boolean
   /** Told about the camera once its picture is showing, and null when it stops. */
@@ -623,7 +635,14 @@ interface CameraViewProps {
 }
 
 /** Starts the camera when shown and stops it when removed, whatever happens in between. */
-function CameraView({ ref, size, frozen, onLive, onRetry }: CameraViewProps) {
+function CameraView({
+  ref,
+  guide: guideShape,
+  inspect,
+  frozen,
+  onLive,
+  onRetry,
+}: CameraViewProps) {
   const video = useRef<HTMLVideoElement>(null)
   const guide = useRef<HTMLDivElement>(null)
   const track = useRef<MediaStreamTrack | null>(null)
@@ -639,7 +658,7 @@ function CameraView({ ref, size, frozen, onLive, onRetry }: CameraViewProps) {
         video.current && guide.current
           ? grabFrame(video.current, guide.current, { mirrored })
           : null
-      return pixels && inspectSquares(pixels, size)
+      return pixels && inspect(pixels)
     },
   }))
 
@@ -721,15 +740,17 @@ function CameraView({ ref, size, frozen, onLive, onRetry }: CameraViewProps) {
         onLoadedMetadata={findTorch}
       />
       {camera.status === 'on' && (
-        <div className="scan-guide" ref={guide} aria-hidden="true">
-          {/* Lines between the squares: right of all but the last column, under all but the last row. */}
-          {Array.from({ length: size * size }, (_, n) => (
-            <span
-              key={n}
-              data-line-right={n % size < size - 1 || undefined}
-              data-line-below={n < size * (size - 1) || undefined}
-            />
-          ))}
+        <div
+          className="scan-guide"
+          data-shape={guideShape.shape}
+          ref={guide}
+          aria-hidden="true"
+        >
+          {guideShape.shape === 'squares' ? (
+            <GridLines size={guideShape.size} />
+          ) : (
+            <TriangleLines />
+          )}
         </div>
       )}
       {camera.status === 'on' && torch !== null && (
@@ -757,6 +778,54 @@ function CameraView({ ref, size, frozen, onLive, onRetry }: CameraViewProps) {
         </div>
       )}
     </>
+  )
+}
+
+/** Lines between a grid's squares: right of all but the last column, under all but the last row. */
+function GridLines({ size }: { size: number }) {
+  return Array.from({ length: size * size }, (_, n) => (
+    <span
+      key={n}
+      data-line-right={n % size < size - 1 || undefined}
+      data-line-below={n < size * (size - 1) || undefined}
+    />
+  ))
+}
+
+/** How tall a triangle 6 wide is: 3√3. */
+const TRIANGLE_HEIGHT = 3 * Math.sqrt(3)
+
+/**
+ * A Pyraminx's side to line up: a triangle, corner on top, split into 9 by
+ * lines a third of the way along each side, in a box 6 wide. Everything
+ * round the triangle is darkened, out to the edges of the camera's view.
+ */
+function TriangleLines() {
+  const h = TRIANGLE_HEIGHT
+  const point = (x: number, y: number) => `${x} ${y * h}`
+  return (
+    <svg viewBox={`0 0 6 ${h}`} preserveAspectRatio="none">
+      <path
+        className="scan-guide-shade"
+        fillRule="evenodd"
+        d={`M-100 -100H106V${100 + h}H-100Z M3 0L0 ${h}H6Z`}
+      />
+      <path
+        className="scan-guide-lines"
+        d={[
+          // Across, then parallel to the left side, then to the right side.
+          [point(2, 1 / 3), point(4, 1 / 3)],
+          [point(1, 2 / 3), point(5, 2 / 3)],
+          [point(4, 1 / 3), point(2, 1)],
+          [point(5, 2 / 3), point(4, 1)],
+          [point(2, 1 / 3), point(4, 1)],
+          [point(1, 2 / 3), point(2, 1)],
+        ]
+          .map(([from, to]) => `M${from}L${to}`)
+          .join(' ')}
+      />
+      <polygon className="scan-guide-outline" points={`3,0 0,${h} 6,${h}`} />
+    </svg>
   )
 }
 

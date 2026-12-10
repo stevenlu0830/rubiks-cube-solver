@@ -5,7 +5,9 @@ import {
   grabFrame,
   GRAB_SIZE,
   inspectSquares,
+  inspectTriangles,
   readSquares,
+  triangleAt,
   type Pixels,
 } from '../../src/scan/sample.ts'
 
@@ -276,5 +278,80 @@ describe('grabFrame', () => {
     const { video, guide } = phoneHeldUpright()
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     expect(grabFrame(video, guide)).toBeNull()
+  })
+})
+
+describe('triangleAt', () => {
+  /** A point a share of the way across and down the picture of the guide's box. */
+  const at = (x: number, y: number) => triangleAt(x, y)?.n ?? null
+
+  it('finds each triangle of a Pyraminx side by its middle', () => {
+    // The middle of each triangle, as shares of the box: the top one, then
+    // rows of 3 and 5. A triangle pointing up has its middle a third of
+    // the way up from its flat side; one pointing down, a third down.
+    const middles: [number, number][] = [
+      [3 / 6, 2 / 9],
+      [2 / 6, 5 / 9],
+      [3 / 6, 4 / 9],
+      [4 / 6, 5 / 9],
+      [1 / 6, 8 / 9],
+      [2 / 6, 7 / 9],
+      [3 / 6, 8 / 9],
+      [4 / 6, 7 / 9],
+      [5 / 6, 8 / 9],
+    ]
+    middles.forEach(([x, y], n) => {
+      expect(triangleAt(x, y)).toEqual({ n, fromEdge: expect.closeTo(1, 9) })
+    })
+  })
+
+  it('is nothing outside the triangle, beside it in the corners of the box', () => {
+    expect(at(0.05, 0.1)).toBeNull()
+    expect(at(0.95, 0.1)).toBeNull()
+    expect(at(0.5, 0.01)).toBe(0) // just inside the top corner
+    expect(at(0.02, 0.99)).toBe(4) // the bottom left corner
+    expect(at(0.98, 0.99)).toBe(8)
+  })
+
+  it('says how near each point is to a side of its triangle', () => {
+    // Halfway from the top triangle's middle to its flat side.
+    expect(triangleAt(0.5, (2 / 9 + 1 / 3) / 2)?.fromEdge).toBeCloseTo(0.5)
+    expect(triangleAt(0.5, 1 / 3 - 0.001)?.fromEdge).toBeLessThan(0.01)
+  })
+})
+
+describe('inspectTriangles', () => {
+  /** A side of a Pyraminx in these colours, framed in black plastic, lined up with the guide. */
+  const side = (colors: readonly Rgb[], plastic = true) =>
+    picture(GRAB_SIZE, GRAB_SIZE, (x, y) => {
+      const at = triangleAt((x + 0.5) / GRAB_SIZE, (y + 0.5) / GRAB_SIZE)
+      if (!at) return [119, 119, 119]
+      return plastic && at.fromEdge < 0.2 ? [15, 15, 15] : colors[at.n]
+    })
+
+  it('reads the colour of each of the 9 triangles, near its middle', () => {
+    expect(inspectTriangles(side(NINE)).map(({ color }) => color)).toEqual(NINE)
+  })
+
+  it('leaves out the black plastic round each triangle, and the wall beside the side', () => {
+    const triangles = inspectTriangles(side(NINE))
+    for (const { edge, glare } of triangles) {
+      expect(edge).toBeGreaterThan(0.7)
+      expect(glare).toBe(0)
+    }
+    // A flat picture has no dark edges: it's not a Pyraminx.
+    for (const { edge } of inspectTriangles(side(NINE, false))) {
+      expect(edge).toBe(0)
+    }
+  })
+
+  it('reads each triangle right when the side is a little off-centre', () => {
+    // Moved 3% of the guide to the right: the middles are still inside.
+    const shifted = picture(GRAB_SIZE, GRAB_SIZE, (x, y) => {
+      const at = triangleAt((x + 0.5) / GRAB_SIZE - 0.03, (y + 0.5) / GRAB_SIZE)
+      if (!at) return [119, 119, 119]
+      return at.fromEdge < 0.2 ? [15, 15, 15] : NINE[at.n]
+    })
+    expect(inspectTriangles(shifted).map(({ color }) => color)).toEqual(NINE)
   })
 })

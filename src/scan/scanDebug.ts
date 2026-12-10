@@ -5,11 +5,17 @@
  * kept as test data. See test/scan/test-photos/README.md.
  */
 
-import { cubeOfSide, type CubeType } from '../cube/puzzle.ts'
+import {
+  cubeOfSide,
+  PUZZLES,
+  type Puzzle,
+  type PuzzleType,
+} from '../cube/puzzle.ts'
 import { FACES, type Color, type Face } from '../cube/state.ts'
 import { classifySides, type Classified } from './classify.ts'
 import { rgbToLab, type Rgb } from './colorSpace.ts'
-import { readScannedCube, type ScannedSides } from './sides.ts'
+import { scanShapeOf } from './scanShapes.ts'
+import type { ScannedSides } from './sides.ts'
 
 export const LIGHTS = [
   'daylight',
@@ -21,8 +27,9 @@ export const LIGHTS = [
 export type Light = (typeof LIGHTS)[number]
 
 /**
- * One side: the camera's colours (9 on a 3x3, 4 on a 2x2, 16 on a 4x4, 25 on a 5x5),
- * and what they really are, in photo order.
+ * One side: the camera's colours (9 on a 3x3, 4 on a 2x2, 16 on a 4x4, 25
+ * on a 5x5, 9 triangles on a Pyraminx), and what they really are, in photo
+ * order.
  */
 export interface RecordedSide {
   rgb: Rgb[]
@@ -34,12 +41,12 @@ export interface RecordedSide {
   cells?: number[]
 }
 
-/** One scan of a cube, from Scan to Done. */
+/** One scan of a cube (or Pyraminx), from Scan to Done. */
 export interface RecordedScan {
   /** When it started, which also tells scans apart. */
   id: string
-  /** Missing from scans recorded before 2x2s could be scanned: those are all 3x3s. */
-  cube?: CubeType
+  /** Which puzzle. Missing from scans recorded before 2x2s could be scanned: those are all 3x3s. */
+  cube?: PuzzleType
   light: Light
   sides: Partial<Record<Face, RecordedSide>>
 }
@@ -48,19 +55,23 @@ export function isScanDebug(search: string = location.search): boolean {
   return new URLSearchParams(search).has('scan-debug')
 }
 
-/** A scan as it stands: every side so far, with the colours as now named. */
+/**
+ * A scan as it stands: every side so far, with the colours as now named.
+ * `puzzle`: which puzzle it is, if not a cube told by its sides' squares.
+ */
 export function recordScan(
   id: string,
   light: Light,
   sides: ScannedSides,
   named: ReadonlyMap<number, Classified>,
+  puzzle?: Puzzle,
 ): RecordedScan {
   const recorded: RecordedScan['sides'] = {}
-  let cube: CubeType = '3x3'
+  let cube: PuzzleType = puzzle?.name ?? '3x3'
   for (const face of FACES) {
     const side = sides[face]
     if (!side) continue
-    cube = cubeOfSide(side.cells).name
+    cube = puzzle?.name ?? cubeOfSide(side.cells).name
     recorded[face] = {
       rgb: [...side.rgb],
       colors: side.cells.map((cell) => named.get(cell)!.color),
@@ -108,7 +119,7 @@ export function clearRecordedScans(storage: Storage = localStorage): void {
 /** A square the app names differently from the recorded answer. */
 export interface Misread {
   scan: string
-  cube: CubeType
+  cube: PuzzleType
   light: Light
   face: Face
   /** Which of the side's squares, row by row from the top left. */
@@ -129,7 +140,7 @@ export function checkRecordedScans(scans: readonly RecordedScan[]): {
   const misreads: Misread[] = []
   for (const scan of scans) {
     const faces = FACES.filter((face) => scan.sides[face])
-    const named = nameAfresh(scan.sides, faces)
+    const named = nameAfresh(PUZZLES[scan.cube ?? '3x3'], scan.sides, faces)
     faces.forEach((face, i) => {
       scan.sides[face]!.colors.forEach((expected, square) => {
         squares++
@@ -153,12 +164,13 @@ export function checkRecordedScans(scans: readonly RecordedScan[]): {
 
 /**
  * The colours the app names recorded sides now, in photo order. With the
- * cells each square went on, it's exactly what the app does (on a 2x2, 4x4
- * or 5x5 that includes settling close calls with the check before
- * solving); older recordings without them get the colours named, without
- * that step.
+ * cells each square went on, it's exactly what the app does (on a 2x2,
+ * 4x4, 5x5 or Pyraminx that includes settling close calls with the check
+ * before solving); older recordings without them get the colours named,
+ * without that step.
  */
 function nameAfresh(
+  puzzle: Puzzle,
   recordedSides: RecordedScan['sides'],
   faces: readonly Face[],
 ): Color[][] {
@@ -169,12 +181,13 @@ function nameAfresh(
       const { rgb, cells } = recorded[i]
       sides[face] = { cells: cells!, rgb, readings: rgb.map(rgbToLab) }
     })
-    const named = readScannedCube(sides)
+    const named = scanShapeOf(puzzle).read(sides, {})
     return recorded.map(({ cells }) =>
       cells!.map((cell) => named.get(cell)!.color),
     )
   }
-  return classifySides(recorded.map(({ rgb }) => rgb.map(rgbToLab))).map(
-    (side) => side.map(({ color }) => color),
-  )
+  return classifySides(
+    recorded.map(({ rgb }) => rgb.map(rgbToLab)),
+    { puzzle },
+  ).map((side) => side.map(({ color }) => color))
 }

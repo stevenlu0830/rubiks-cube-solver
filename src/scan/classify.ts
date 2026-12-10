@@ -5,11 +5,11 @@
  * colour looks like in a photo), and takes the name of the nearest one. The
  * references start as typical photo colours, then are learned from the
  * photos: each side's centre square on a 3x3, the squares themselves on a
- * 2x2, 4x4 or 5x5. Your own cube, in your own light, is the best guide to
- * what its colours look like.
+ * 2x2, 4x4 or 5x5, and the triangles on a Pyraminx. Your own cube, in your
+ * own light, is the best guide to what its colours look like.
  */
 
-import { cubeOfSide, type CubePuzzle } from '../cube/puzzle.ts'
+import { cubeOfSide, type CubePuzzle, type Puzzle } from '../cube/puzzle.ts'
 import { centerOf, COLORS, type Color } from '../cube/state.ts'
 import { cheapestAssignment } from './assign.ts'
 import { chroma, rgbToLab, type Lab } from './colorSpace.ts'
@@ -20,7 +20,8 @@ export type References = Readonly<Record<Color, Lab>>
 /**
  * Where to start: about what each sticker colour looks like in a phone
  * photo. That's duller and darker than the brand colours (in
- * src/view/colors.ts): a photo of white is light grey, for example.
+ * src/view/colors.ts): a photo of white is light grey, for example. A
+ * Pyraminx's four colours look like a cube's.
  */
 export const PHOTO_COLORS: References = {
   white: rgbToLab([200, 200, 200]),
@@ -55,12 +56,13 @@ export function colorDistance(x: Lab, y: Lab): number {
   )
 }
 
-/** The colour whose reference is nearest to this reading. */
+/** The colour, of `colors`, whose reference is nearest to this reading. */
 export function nearestColor(
   reading: Lab,
   references: References = PHOTO_COLORS,
+  colors: readonly Color[] = COLORS,
 ): Color {
-  return byDistance(reading, references)[0]
+  return byDistance(reading, references, colors)[0]
 }
 
 /**
@@ -141,40 +143,49 @@ const SURE_RATIO = 0.7
  * Names the colours of every side scanned so far. Each side is the readings
  * from one photo, row by row from the top left: 9 for a 3x3 (the centre is
  * reading 4), 4 for a 2x2, 16 for a 4x4, 25 for a 5x5 (the centre is
- * reading 12). `fixed` gives the colours the user picked by hand for some
- * squares (null for the rest); those always stay as picked.
+ * reading 12), or a Pyraminx's 9 triangles. `fixed` gives the colours the
+ * user picked by hand for some squares (null for the rest); those always
+ * stay as picked. `puzzle` says which puzzle it is: a cube can be told by
+ * how many squares a side has, but a Pyraminx's side has 9, as a 3x3's does.
  *
  * Every square is shared out among the colours so that no colour gets more
  * squares than a real cube has (9 on a 3x3, 4 on a 2x2, 16 on a 4x4, 25 on
- * a 5x5), while each square stays as close to its colour as possible
- * overall. Squares that look like nothing else keep their nearest colour;
- * when, say, 11 squares look red on a 3x3, the 2 least red of them go to
- * the colour that's short, often orange. With all six sides in, every
- * colour ends up with exactly its share.
+ * a 5x5, 9 of each of a Pyraminx's four), while each square stays as close
+ * to its colour as possible overall. Squares that look like nothing else
+ * keep their nearest colour; when, say, 11 squares look red on a 3x3, the
+ * 2 least red of them go to the colour that's short, often orange. With
+ * every side in, every colour ends up with exactly its share.
  *
  * What each colour looks like (the references squares are compared with)
  * starts as typical photo colours, `start`, and is then learned from the
  * photos: on a 3x3 from the centres (see classifyByCenters), on a 2x2,
- * 4x4 or 5x5 from the squares themselves (see classifyBySquares).
+ * 4x4, 5x5 or Pyraminx from the squares themselves (see classifyBySquares).
  */
 export function classifySides(
   sides: readonly (readonly Lab[])[],
   {
     fixed = [],
     start = PHOTO_COLORS,
+    puzzle,
   }: {
     fixed?: readonly (readonly (Color | null)[])[]
     start?: References
+    puzzle?: Puzzle
   } = {},
 ): Classified[][] {
   if (sides.length === 0) return []
   const picked = sides.map((side, i) =>
     side.map((_, n) => fixed[i]?.[n] ?? null),
   )
-  const puzzle = cubeOfSide(sides[0])
-  return puzzle.name === '3x3'
-    ? classifyByCenters(sides, picked, start, puzzle)
-    : classifyBySquares(sides, picked, start, puzzle)
+  const which = puzzle ?? cubeOfSide(sides[0])
+  if (which.shape === 'cube' && which.name === '3x3') {
+    return classifyByCenters(sides, picked, start, which)
+  }
+  return classifyBySquares(sides, picked, start, {
+    colors: which.colors,
+    cellsPerColor: which.cellsPerColor,
+    middle: which.shape === 'cube' && which.hasCenters ? centerOf(which) : null,
+  })
 }
 
 /**
@@ -229,7 +240,7 @@ function classifyByCenters(
       return { color, unsure }
     }),
   )
-  return shareOut(sides, given, references, puzzle.cellsPerColor)
+  return shareOut(sides, given, references, puzzle.cellsPerColor, COLORS)
 }
 
 /**
@@ -267,37 +278,48 @@ const LEARNING_ROUNDS = 2
  * rather than 17%), and every square of every cube right in warm light
  * once all six sides were in (rather than 1 in 35 wrong). Both named every
  * square right in cool light.
+ *
+ * A Pyraminx is named the same way, from its 9 triangles a side, with only
+ * its four colours to choose from.
  */
 function classifyBySquares(
   sides: readonly (readonly Lab[])[],
   picked: readonly (readonly (Color | null)[])[],
   start: References,
-  puzzle: CubePuzzle,
+  {
+    colors,
+    cellsPerColor,
+    middle,
+  }: {
+    /** The colours the puzzle comes in. */
+    colors: readonly Color[]
+    cellsPerColor: number
+    /** A 5x5's centre square, which stays put; null without one. */
+    middle: number | null
+  },
 ): Classified[][] {
   const given: (Classified | null)[][] = picked.map((side) =>
     side.map((color) => color && { color, unsure: false }),
   )
-  const middle = puzzle.hasCenters ? centerOf(puzzle) : -1
   /** Names a 5x5's centres by these references. */
   const nameCenters = (references: References) => {
-    if (!puzzle.hasCenters) return
+    if (middle === null) return
     const centerColors = centerColorsOf(sides, picked, references, middle)
     centerColors.forEach((color, i) => {
       given[i][middle] = { color, unsure: false }
     })
   }
-  const { cellsPerColor } = puzzle
   let references = start
   nameCenters(references)
-  let named = shareOut(sides, given, references, cellsPerColor)
+  let named = shareOut(sides, given, references, cellsPerColor, colors)
   if (sides.length * sides[0].length >= LEARN_FROM_SQUARES) {
     for (let round = 0; round < LEARNING_ROUNDS; round++) {
-      references = learnedFrom(sides, named, start)
+      references = learnedFrom(sides, named, start, colors)
       nameCenters(references)
-      named = shareOut(sides, given, references, cellsPerColor)
+      named = shareOut(sides, given, references, cellsPerColor, colors)
     }
   }
-  if (puzzle.hasCenters) {
+  if (middle !== null) {
     // A centre is a close call if it doesn't look most like its colour.
     named.forEach((side, i) => {
       if (picked[i][middle] !== null) return
@@ -312,21 +334,23 @@ function classifyBySquares(
 /**
  * Each colour's reference: the middle of the readings named that colour,
  * where at least two are, and it still looks like that colour (its nearest
- * or next nearest, as for a 3x3's centres). Otherwise the starting one.
+ * or next nearest of `colors`, as for a 3x3's centres). Otherwise the
+ * starting one.
  */
 function learnedFrom(
   sides: readonly (readonly Lab[])[],
   named: readonly (readonly Classified[])[],
   start: References,
+  colors: readonly Color[],
 ): References {
   const references: Record<Color, Lab> = { ...start }
-  for (const color of COLORS) {
+  for (const color of colors) {
     const readings = sides.flatMap((side, i) =>
       side.filter((_, n) => named[i][n].color === color),
     )
     if (readings.length < 2) continue
     const middle = medianLab(readings)
-    if (byDistance(middle, start).indexOf(color) < 2) {
+    if (byDistance(middle, start, colors).indexOf(color) < 2) {
       references[color] = middle
     }
   }
@@ -335,7 +359,7 @@ function learnedFrom(
 
 /**
  * Names the squares not `given` a colour already: they're shared out among
- * the colours so that no colour gets more than `perColor` squares, at the
+ * `colors` so that no colour gets more than `perColor` squares, at the
  * lowest total distance from their colours' references.
  */
 function shareOut(
@@ -343,6 +367,7 @@ function shareOut(
   given: readonly (readonly (Classified | null)[])[],
   references: References,
   perColor: number,
+  colors: readonly Color[],
 ): Classified[][] {
   // How many of each colour's squares are already accounted for.
   const used = Object.fromEntries(COLORS.map((color) => [color, 0])) as Record<
@@ -356,7 +381,7 @@ function shareOut(
   const squares = sides.flatMap((side, i) =>
     side.flatMap((reading, n) => (given[i][n] ? [] : [{ i, n, reading }])),
   )
-  const slots = COLORS.flatMap((color) =>
+  const slots = colors.flatMap((color) =>
     Array<Color>(Math.max(0, perColor - used[color])).fill(color),
   )
   const assignment = cheapestAssignment(
@@ -367,7 +392,7 @@ function shareOut(
   squares.forEach(({ i, n, reading }, row) => {
     const color = slots[assignment[row]]
     const distance = (other: Color) => colorDistance(reading, references[other])
-    const [nearest, next] = byDistance(reading, references)
+    const [nearest, next] = byDistance(reading, references, colors)
     const closeCall = distance(nearest) > SURE_RATIO * distance(next)
     const second = color === nearest ? next : nearest
     result[i][n] = {
@@ -395,8 +420,12 @@ function medianLab(readings: readonly Lab[]): Lab {
   }
 }
 
-/** All six colours, nearest first. */
-function byDistance(reading: Lab, references: References): Color[] {
+/** The colours (all six, unless given), nearest first. */
+function byDistance(
+  reading: Lab,
+  references: References,
+  colors: readonly Color[] = COLORS,
+): Color[] {
   const distance = (color: Color) => colorDistance(reading, references[color])
-  return [...COLORS].sort((x, y) => distance(x) - distance(y))
+  return [...colors].sort((x, y) => distance(x) - distance(y))
 }

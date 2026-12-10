@@ -1,7 +1,7 @@
 import { vi, type Mock } from 'vitest'
 import type { Color } from '../../src/cube/state.ts'
 import type { Rgb } from '../../src/scan/colorSpace.ts'
-import { GRAB_SIZE, type Pixels } from '../../src/scan/sample.ts'
+import { GRAB_SIZE, triangleAt, type Pixels } from '../../src/scan/sample.ts'
 import { STICKER_COLORS } from '../../src/view/colors.ts'
 
 /** A stream handed out by the fake camera. */
@@ -33,7 +33,8 @@ interface FakeCameraOptions {
  * colour names, or exact [red, green, blue] colours: 9 for a side of a 3x3,
  * 4 for a 2x2, 16 for a 4x4), each framed in black plastic like a real
  * cube, optionally with a patch of glare covering part of the middle of
- * every square.
+ * every square. `showTriangles` does the same for a side of a Pyraminx,
+ * lined up with the triangle guide.
  */
 export function fakeCamera({
   facing = 'environment',
@@ -96,7 +97,14 @@ export function fakeCamera({
   ) => {
     picture = sidePicture(colors, glare, plastic)
   }
-  return { getUserMedia, opened, play, pause, show }
+  /** Puts a side of a Pyraminx with these 9 colours (numbered as in pyraminx.ts) in front of the camera. */
+  const showTriangles = (
+    colors: readonly (Color | Rgb)[],
+    { plastic = true }: { plastic?: boolean } = {},
+  ) => {
+    picture = trianglePicture(colors, plastic)
+  }
+  return { getUserMedia, opened, play, pause, show, showTriangles }
 }
 
 const spies: { mockRestore: () => void }[] = []
@@ -106,6 +114,35 @@ export function removeFakeCamera() {
   // @ts-expect-error: removing the stand-in added by fakeCamera()
   delete navigator.mediaDevices
   for (const spy of spies.splice(0)) spy.mockRestore()
+}
+
+const rgbOf = (color: Color | Rgb) =>
+  typeof color === 'string'
+    ? [1, 3, 5].map((i) => parseInt(STICKER_COLORS[color].slice(i, i + 2), 16))
+    : color
+
+/**
+ * What the triangle guide would grab from a side of a Pyraminx in these
+ * colours: each triangle flat, with a rim of black plastic round it, and a
+ * grey wall beside the side.
+ */
+export function trianglePicture(
+  colors: readonly (Color | Rgb)[],
+  plastic = true,
+): Pixels {
+  const data = new Uint8ClampedArray(GRAB_SIZE * GRAB_SIZE * 4)
+  for (let y = 0; y < GRAB_SIZE; y++) {
+    for (let x = 0; x < GRAB_SIZE; x++) {
+      const at = triangleAt((x + 0.5) / GRAB_SIZE, (y + 0.5) / GRAB_SIZE)
+      const rgb = !at
+        ? [120, 120, 120]
+        : plastic && at.fromEdge < 0.2
+          ? [20, 20, 20]
+          : rgbOf(colors[at.n])
+      data.set([...rgb, 255], (y * GRAB_SIZE + x) * 4)
+    }
+  }
+  return { data, width: GRAB_SIZE, height: GRAB_SIZE }
 }
 
 /**
@@ -121,12 +158,6 @@ function sidePicture(
   const data = new Uint8ClampedArray(GRAB_SIZE * GRAB_SIZE * 4)
   const size = Math.round(Math.sqrt(colors.length)) // squares along each edge
   const square = GRAB_SIZE / size
-  const rgbOf = (color: Color | Rgb) =>
-    typeof color === 'string'
-      ? [1, 3, 5].map((i) =>
-          parseInt(STICKER_COLORS[color].slice(i, i + 2), 16),
-        )
-      : color
   for (let y = 0; y < GRAB_SIZE; y++) {
     for (let x = 0; x < GRAB_SIZE; x++) {
       // How far across and down the square, 0 to 1.

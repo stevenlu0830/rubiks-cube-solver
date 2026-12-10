@@ -42,6 +42,10 @@ import { scrambledPyraminx } from './helpers/pyraminx.ts'
 import { loadCube, saveCube } from '../src/editor/storage.ts'
 import { pauseMs } from '../src/solve/playback.ts'
 import { pyraminxAsShown } from '../src/pyraminx/orientation.ts'
+import {
+  pyraminxFrontCells,
+  turnPyraminxBySwipe,
+} from '../src/scan/pyraminxSides.ts'
 import { toFaceletString, toPyraminxFacelets } from '../src/solver/facelets.ts'
 import { solvePyraminx } from '../src/solver/pyraminx.ts'
 import type { Solution } from '../src/solver/protocol.ts'
@@ -1614,13 +1618,89 @@ describe('SolverPage', () => {
       expect(screen.queryByRole('button', { name: 'Fill centres' })).toBeNull()
     })
 
-    it('has no Scan yet, but a Solve button, and starts its own solver as soon as it opens', () => {
+    it('has Scan and Solve buttons, and starts its own solver as soon as it opens', () => {
       fakeCamera()
       render(<SolverPage cube="pyraminx" />)
-      expect(screen.queryByRole('button', { name: 'Scan' })).toBeNull()
+      expect(screen.getByRole('button', { name: 'Scan' })).toBeEnabled()
       expect(screen.queryByRole('button', { name: 'Check' })).toBeNull()
       expect(screen.getByRole('button', { name: 'Solve' })).toBeEnabled()
       expect(solver.started).toEqual(['pyraminx'])
+      removeFakeCamera()
+    })
+
+    describe('scanning', () => {
+      // The scanner's live look through the camera runs on a timer, left still here.
+      beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+      })
+      afterEach(() => {
+        vi.useRealTimers()
+        removeFakeCamera()
+      })
+
+      const scanner = () =>
+        screen.queryByRole('region', { name: 'Scan your Pyraminx' })
+
+      it('outlines the side facing you, in 3D and on the map, and follows it as the Pyraminx turns', async () => {
+        fakeCamera()
+        render(<SolverPage cube="pyraminx" />)
+        await act(async () => click('Scan'))
+        expect(scanner()).toBeInTheDocument()
+        expect(pyraminxView.tap).toBeUndefined() // tapping doesn't paint
+        expect(pyraminxView.highlight).toEqual(
+          pyraminxFrontCells(new Quaternion()),
+        )
+        expect(outlinedOnMap()).toEqual(pyraminxFrontCells(new Quaternion()))
+
+        const turned = turnPyraminxBySwipe(new Quaternion(), 'left')
+        act(() => pyraminxView.swipeTo(turned))
+        expect(pyraminxView.highlight).toEqual(pyraminxFrontCells(turned))
+        expect(outlinedOnMap()).toEqual(pyraminxFrontCells(turned))
+
+        click('‹ Done')
+        expect(scanner()).toBeNull()
+        expect(pyraminxView.highlight).toBeUndefined()
+        expect(outlinedOnMap()).toEqual([])
+      })
+
+      it('reads all four sides with the camera, ready to solve', async () => {
+        const camera = fakeCamera()
+        const asked: string[] = []
+        solver.solve = (facelets) => {
+          asked.push(facelets)
+          return Promise.resolve(parseMoves("U L'") as Move[])
+        }
+        const scrambled = scrambledPyraminx(21)
+        render(<SolverPage cube="pyraminx" />)
+        await act(async () => click('Scan'))
+        for (let side = 0; side < 4; side++) {
+          // The real Pyraminx, turned the way the 3D one shows, in front of the camera.
+          camera.showTriangles(
+            pyraminxFrontCells(pyraminxView.orientation!).map(
+              (cell) => scrambled[cell]!,
+            ),
+          )
+          click('Take photo')
+          click(side < 3 ? 'Next side ›' : 'Done')
+        }
+
+        expect(scanner()).toBeNull()
+        expect(pyraminxView.state).toEqual(scrambled)
+        for (const color of PYRAMINX.colors) {
+          expect(
+            screen.getByRole('button', { name: `${color}, 9/9` }),
+          ).toBeInTheDocument()
+        }
+        await act(async () => click('Solve'))
+        expect(asked).toEqual([
+          toPyraminxFacelets(
+            pyraminxAsShown(scrambled, pyraminxView.orientation!),
+          ),
+        ])
+        expect(
+          screen.getByLabelText('How to hold your Pyraminx'),
+        ).toBeInTheDocument()
+      })
     })
 
     /** The map's outlined triangles. */
