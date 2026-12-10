@@ -1,11 +1,13 @@
 import type { CubeState } from '../cube/state.ts'
 import { COLOR_LETTERS, LETTER_INK, STICKER_COLORS } from '../view/colors.ts'
+import type { PyraminxMove } from './moves.ts'
 import {
   FACE_OUTLINES,
   middleOf,
   NET_HEIGHT,
   NET_WIDTH,
   STICKERS_ON_MAP,
+  turnOutlinesOnMap,
   type Triangle,
 } from './net.ts'
 import { PYRAMINX_FACES } from './pyraminx.ts'
@@ -20,6 +22,8 @@ interface PyraminxNetProps {
   highlight?: readonly number[]
   /** Write each triangle's colour letter on it (Y, G, B, R), for colour-blind users. */
   letters?: boolean
+  /** While solving: the turn about to be made, its corner outlined. */
+  turn?: PyraminxMove | null
 }
 
 /**
@@ -27,12 +31,15 @@ interface PyraminxNetProps {
  * face (see net.ts), so all of it can be seen at once. It's only a picture:
  * triangles are painted on the 3D Pyraminx (PyraminxView.tsx). Unpainted
  * triangles show a "?", as in 3D. Triangles a check points at are
- * outlined, as in 3D, so they can all be seen at once here.
+ * outlined, as in 3D, so they can all be seen at once here. While
+ * solving, the part the next turn turns is outlined, as the cubes' map
+ * outlines the next face to turn (see solve/CubeNet.tsx).
  */
 export function PyraminxNet({
   state,
   highlight = [],
   letters = false,
+  turn = null,
 }: PyraminxNetProps) {
   return (
     <svg
@@ -86,6 +93,14 @@ export function PyraminxNet({
           </g>
         )
       })}
+      {turn &&
+        turnOutlinesOnMap(turn).map((outline, i) => (
+          <polygon
+            key={i}
+            className="pyraminx-net-turning"
+            points={pointsOf(outline)}
+          />
+        ))}
     </svg>
   )
 }

@@ -21,7 +21,10 @@ import {
   type Playback,
   type PlaybackAction,
 } from '../../src/solve/playback.ts'
+import { toPyraminxFacelets } from '../../src/solver/facelets.ts'
 import type { Stage } from '../../src/solver/protocol.ts'
+import { solvePyraminx } from '../../src/solver/pyraminx.ts'
+import { scrambledPyraminx } from '../helpers/pyraminx.ts'
 
 // A scrambled cube and a solution for it (the scramble undone).
 const scramble = parseMoves("R U2 F' L D B2 R'")
@@ -152,6 +155,31 @@ describe('playback', () => {
     expect(state.speed).toBe(2)
     expect(turnDurationMs(2)).toBeLessThan(turnDurationMs(1))
     expect(pauseMs(0.5)).toBeGreaterThan(pauseMs(1))
+  })
+})
+
+describe('a Pyraminx', () => {
+  const pyraminx = scrambledPyraminx(8)
+  const solution = solvePyraminx(toPyraminxFacelets(pyraminx))
+
+  it('plays its solution forwards, tip turns too, and ends solved, held by its corners', () => {
+    let state = run([{ type: 'ready' }], startPlayback(pyraminx, solution))
+    expect(state.hold.by).toBe('corners')
+    expect(state.stages).toEqual([])
+    for (let i = 0; i < solution.length; i++) state = stepWith('next', state)
+    expect(isFinished(state)).toBe(true)
+    expect(isSolved(cubeAt(state))).toBe(true)
+  })
+
+  it('plays it backwards, each move undone, back to the start', () => {
+    let state = run(
+      [{ type: 'ready' }, { type: 'jump', step: solution.length }],
+      startPlayback(pyraminx, solution),
+    )
+    for (let i = 0; i < solution.length; i++) {
+      state = stepWith('previous', state)
+    }
+    expect(cubeAt(state)).toEqual(pyraminx)
   })
 })
 

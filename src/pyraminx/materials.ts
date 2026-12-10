@@ -5,6 +5,7 @@ import {
   ShapeGeometry,
   Vector3,
 } from 'three'
+import { arrowGeometries } from '../view/materials.ts'
 import {
   CORE,
   OCTAHEDRON,
@@ -142,3 +143,10 @@ function roundedTriangle(
   }
   return geometry
 }
+
+/**
+ * The arrow showing which way the next turn goes, in the cubes' black and
+ * white (see view/materials.ts). It reaches across the band of triangles
+ * round a tip, whose middles are 1 apart, plus a quarter past each.
+ */
+export const ARROW_GEOMETRIES = arrowGeometries(0.75)

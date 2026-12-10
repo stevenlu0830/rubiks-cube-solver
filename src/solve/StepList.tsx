@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react'
-import { describeMove } from './moveGuide.ts'
+import { usePuzzle } from '../puzzleContext.ts'
+import { describeTurn } from './moveGuide.ts'
 import { currentStep, type Playback } from './playback.ts'
 import { STAGE_NAMES } from './stages.ts'
 
@@ -14,6 +15,7 @@ interface StepListProps {
  */
 export function StepList({ playback, onJump }: StepListProps) {
   const { moves, ready, stages } = playback
+  const puzzle = usePuzzle()
   const step = currentStep(playback)
   const list = useRef<HTMLOListElement>(null)
   const id = useId()
@@ -33,7 +35,7 @@ export function StepList({ playback, onJump }: StepListProps) {
           >
             <span className="step-number">{i + 1}</span>
             <span className="move-notation">{move}</span>
-            <span className="step-text">{describeMove(move)}</span>
+            <span className="step-text">{describeTurn(move, puzzle)}</span>
           </button>
         </li>
       )

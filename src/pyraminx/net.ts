@@ -1,4 +1,5 @@
 import { PYRAMINX } from '../cube/puzzle.ts'
+import { cornerOf, isTipTurn, type PyraminxMove } from './moves.ts'
 import {
   FACE_CORNERS,
   faceAndTriangle,
@@ -129,3 +130,29 @@ export const STICKERS_ON_MAP: readonly Triangle[] = Array.from(
     return shrink(triangleIn(FACE_OUTLINES[face], n), STICKER_SCALE)
   },
 )
+
+/**
+ * What a turn turns, on the map: on each face the corner is on, a triangle
+ * at that corner, two thirds of the way along its sides for a layer turn,
+ * or a third for a tip turn. Its sides run along the gaps between
+ * triangles, so an outline round it doesn't cover any. The back corner is
+ * at all three of the map's outer corners, where it was cut open, so its
+ * outlines are apart.
+ */
+export function turnOutlinesOnMap(move: PyraminxMove): Triangle[] {
+  const corner = cornerOf(move)
+  const share = isTipTurn(move) ? 1 / 3 : 2 / 3
+  return PYRAMINX_FACES.filter((face) =>
+    FACE_CORNERS[face].includes(corner),
+  ).map((face) => {
+    const at = cornerOnMap(face, corner)
+    const [b, c] = FACE_CORNERS[face]
+      .filter((other) => other !== corner)
+      .map((other) => towards(at, cornerOnMap(face, other), share))
+    // Shrunk with its face, to stay on its black plastic.
+    const middle = middleOf(CORNERS_ON_MAP[face])
+    return [at, b, c].map((point) =>
+      towards(middle, point, FACE_SCALE),
+    ) as unknown as Triangle
+  })
+}

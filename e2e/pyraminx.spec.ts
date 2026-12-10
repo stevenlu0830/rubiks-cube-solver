@@ -14,10 +14,9 @@ import { STICKER_COLORS } from '../src/view/colors.ts'
 import { PyraminxPainter } from './pyraminxPainter.ts'
 
 /**
- * The Pyraminx so far: it can be painted in 3D, swiped round to every
- * face, with a map of all four faces beside it, checked and solved, but
- * its solution is only listed: it can't yet be played step by step, nor
- * the Pyraminx scanned (see the plan's later phases).
+ * The Pyraminx: painted in 3D, swiped round to every face, with a map of
+ * all four faces beside it, checked, solved, and its solution played step
+ * by step. It can't be scanned yet.
  */
 
 /**
@@ -46,14 +45,19 @@ const mapColors = (page: Page) =>
     )
 
 /**
- * Reads the listed moves, and checks they solve `pyraminx` held as it's
- * shown (whichever of its 12 ways round the painting left it), in the
- * fewest moves: as many as the solver finds for it held any other way.
+ * Reads the steps, and checks they solve `pyraminx` held as it's shown
+ * (whichever of its 12 ways round the painting left it), in the fewest
+ * moves: as many as the solver finds for it held any other way.
  */
-async function expectSolution(page: Page, pyraminx: CubeState) {
-  const listed = page.getByRole('status').locator('strong')
-  await expect(listed).toBeVisible()
-  const moves = parseMoves(await listed.innerText())
+async function expectSteps(page: Page, pyraminx: CubeState) {
+  const moves = parseMoves(
+    (
+      await page
+        .getByRole('list', { name: 'Steps' })
+        .locator('.move-notation')
+        .allTextContents()
+    ).join(' '),
+  )
   expect(moves.length).toBeLessThanOrEqual(15)
   expect(moves).toHaveLength(solvePyraminx(toPyraminxFacelets(pyraminx)).length)
   expect(
@@ -61,21 +65,19 @@ async function expectSolution(page: Page, pyraminx: CubeState) {
       isSolved(applyMoves(pyraminxAsShown(pyraminx, orientation), moves)),
     ),
   ).toBe(true)
-  await expect(page.getByRole('status')).toContainText(
-    `(${moves.length} ${moves.length === 1 ? 'move' : 'moves'}).`,
-  )
+  return moves
 }
 
 const rgb = (hex: string) =>
   `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
 
-test('opens from its Coming soon card, and paints every face in 3D, kept after a reload', async ({
+test('opens from its card, and paints every face in 3D, kept after a reload', async ({
   page,
 }) => {
   await page.goto('./')
   const card = page.getByRole('listitem').filter({ hasText: 'Pyraminx' })
   await expect(card).toContainText('The triangular pyramid')
-  await expect(card).toContainText('Coming soon')
+  await expect(card).not.toContainText('Coming soon')
 
   await card.getByRole('link').click()
   await expect(page).toHaveURL(/#\/pyraminx$/)
@@ -135,9 +137,10 @@ test('opens from its Coming soon card, and paints every face in 3D, kept after a
     0,
   )
 
-  // The cubes are just as they were.
+  // Its card says it's in progress; the cubes are just as they were.
   await page.getByRole('link', { name: '‹ Cubes' }).click()
-  await expect(page.getByText('In progress')).toHaveCount(0)
+  await expect(page.getByText('In progress')).toHaveCount(1)
+  await expect(card).toContainText('In progress')
   await page.getByRole('link', { name: /^3x3/ }).click()
   await expect(page.getByRole('button', { name: 'white, 0/9' })).toBeVisible()
 })
@@ -169,12 +172,12 @@ test('finds a flipped edge on a Pyraminx painted in 3D, and solves it once paint
   await painter.paint(fix)
   await expect(status).toHaveCount(0)
   await page.getByRole('button', { name: 'Solve' }).click()
-  await expect(status).toContainText("Hold your Pyraminx as it's shown")
+  await expect(page.getByLabel('How to hold your Pyraminx')).toBeVisible()
   await expect(page.locator('.pyraminx-net-outlined')).toHaveCount(0)
-  await expectSolution(page, real)
+  await expectSteps(page, real)
 })
 
-test('solves a scrambled Pyraminx with its own solver, listing the moves', async ({
+test('paints a scrambled Pyraminx, solves it with its own solver, and plays it through to Solved 🎉', async ({
   page,
 }) => {
   await page.goto('./#/pyraminx')
@@ -184,14 +187,42 @@ test('solves a scrambled Pyraminx with its own solver, listing the moves', async
   )
   await new PyraminxPainter(page).paint(scrambled)
   await page.getByRole('button', { name: 'Solve' }).click()
-  const status = page.getByRole('status')
-  await expect(status).toContainText(
-    "U, L, R and B turn a corner's top two layers a third of a turn clockwise",
+
+  // How to hold it, read from its corners.
+  const hold = page.getByLabel('How to hold your Pyraminx')
+  await expect(hold).toContainText(
+    /Hold your Pyraminx with (yellow|green|blue|red) on the bottom and (yellow|green|blue|red) facing you\./,
   )
-  await expect(status).toContainText('Step-by-step help is coming soon.')
-  await expectSolution(page, scrambled)
-  // Only listed: nothing to play yet.
-  await expect(page.getByRole('button', { name: 'Next' })).toHaveCount(0)
+  await expect(hold).toContainText('the corner with no')
+  const moves = await expectSteps(page, scrambled)
+  await page.getByRole('button', { name: "I'm ready" }).click()
+
+  // One turn forward and back, each animated, with an arrow and its
+  // corner outlined on the map.
+  await expect(page.getByText(`Step 1 of ${moves.length}`)).toBeVisible()
+  await expect(page.locator('.pyraminx-net-turning')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Next', exact: true }).click()
+  await expect(page.getByText(`Step 2 of ${moves.length}`)).toBeVisible()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page.getByText(`Step 1 of ${moves.length}`)).toBeVisible()
+
+  // Then the rest by itself, at double speed.
+  await page.getByRole('button', { name: /^Speed 1×/ }).click()
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Solved 🎉' })).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(
+    page.getByText(
+      `That's all ${moves.length} moves: your Pyraminx is solved.`,
+    ),
+  ).toBeVisible()
+  // The map shows it solved: each face one colour.
+  const colors = await mapColors(page)
+  for (let face = 0; face < 4; face++) {
+    expect(new Set(colors.slice(face * 9, face * 9 + 9)).size).toBe(1)
+  }
+  await expect(page.locator('.pyraminx-net-turning')).toHaveCount(0)
 
   // The Pyraminx's own solver ran, and the 3x3's (cubejs) was never started.
   const workers = page.workers().map((worker) => worker.url())
@@ -201,6 +232,10 @@ test('solves a scrambled Pyraminx with its own solver, listing the moves', async
       /(solver|twoByTwo|fourByFour|fiveByFive)\.worker/.test(url),
     ),
   ).toBe(false)
+
+  // Solve another: a blank Pyraminx.
+  await page.getByRole('button', { name: 'Solve another Pyraminx' }).click()
+  await expect(page.getByRole('button', { name: 'yellow, 0/9' })).toBeVisible()
 })
 
 test('paints nothing on a tap on the map, which is only a picture, or off the Pyraminx', async ({

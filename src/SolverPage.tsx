@@ -20,6 +20,7 @@ import { loadCube, saveCube } from './editor/storage.ts'
 import { InfoButton } from './info/InfoButton.tsx'
 import { PuzzleContext } from './puzzleContext.ts'
 import { pyraminxAsShown } from './pyraminx/orientation.ts'
+import type { PyraminxMove } from './pyraminx/moves.ts'
 import { PyraminxNet } from './pyraminx/PyraminxNet.tsx'
 import { PyraminxView } from './pyraminx/PyraminxView.tsx'
 import { validatePyraminx } from './pyraminx/validate.ts'
@@ -35,7 +36,6 @@ import { SettingsMenu } from './settings/SettingsMenu.tsx'
 import { CubeNet } from './solve/CubeNet.tsx'
 import { turnedFace } from './solve/moveGuide.ts'
 import {
-  canPlayBack,
   cubeAt,
   currentStep,
   isFinished,
@@ -63,13 +63,14 @@ type Solve = SolveStage | { stage: 'playing'; playback: Playback }
  * The page for one puzzle: paint or scan it, check it, and step through the
  * solution. The page for picking a puzzle links here.
  *
- * A Pyraminx can so far be painted, in 3D, with a map of all four faces
- * beside it, checked and solved, but its solution is only listed: playing
- * it step by step, and scanning, are still to come, so its page has no
- * Scan button.
+ * A Pyraminx is painted in 3D, with a map of all four faces beside it,
+ * which stays there while solving. It can't be scanned yet, so its page
+ * has no Scan button.
  */
 export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
   const puzzle = PUZZLES[type]
+  /** What the user is solving, in words: "cube" or "Pyraminx". */
+  const noun = puzzle.shape === 'cube' ? 'cube' : puzzle.label
   const [{ cube, history }, dispatch] = useReducer(
     editorReducer,
     undefined,
@@ -187,22 +188,26 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
     let result: Solve
     try {
       const { moves, stages } = await solver.solve(facelets)
-      result = canPlayBack(puzzle)
-        ? { stage: 'playing', playback: startPlayback(shown, moves, stages) }
-        : { stage: 'listed', moves }
-    } catch (error) {
       result = {
-        stage: 'failed',
-        message: solverErrorMessage(
-          error,
-          puzzle.shape === 'cube' ? 'cube' : puzzle.label,
-        ),
+        stage: 'playing',
+        playback: startPlayback(shown, moves, stages),
       }
+    } catch (error) {
+      result = { stage: 'failed', message: solverErrorMessage(error, noun) }
     }
     // Ignore the answer if Solve was pressed again on another cube meanwhile.
     setSolve((current) =>
       current?.cube === cube ? { cube, status: result } : current,
     )
+  }
+
+  /** A turn finished animating: on to the next step, with a buzz once solved. */
+  function handleTurnDone() {
+    dispatchPlayback({ type: 'turnDone' })
+    const done = playback?.turning?.to
+    if (done !== undefined && done === playback?.moves.length) {
+      feel('solved')
+    }
   }
 
   return (
@@ -222,7 +227,7 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
                 className="header-button"
                 onClick={() => setSolve(null)}
               >
-                ‹ Edit cube
+                ‹ Edit {noun}
               </button>
             ) : scanning ? (
               <button
@@ -257,10 +262,12 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
               dispatch({ type: 'reset' })
             }}
             map={
-              <CubeNet
-                state={shownCube}
-                activeFace={nextMove && turnedFace(nextMove)}
-              />
+              puzzle.shape === 'cube' && (
+                <CubeNet
+                  state={shownCube}
+                  activeFace={nextMove && turnedFace(nextMove)}
+                />
+              )
             }
           />
         ) : scanning ? (
@@ -309,6 +316,12 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
                 highlight={problemCells}
                 orientation={orientation}
                 onOrientationChange={setOrientation}
+                disabled={status?.stage === 'solving'}
+                held={playback !== null}
+                turn={(playback?.turning?.move as PyraminxMove) ?? null}
+                turnDurationMs={turnDurationMs(speed)}
+                onTurnDone={handleTurnDone}
+                hint={nextMove as PyraminxMove | null}
                 letters={settings.letters}
               />
               {/* All four faces at once, in the corner the 3D view leaves free. */}
@@ -317,6 +330,7 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
                   state={shownCube}
                   highlight={problemCells}
                   letters={settings.letters}
+                  turn={nextMove as PyraminxMove | null}
                 />
               </div>
             </>
@@ -339,13 +353,7 @@ export function SolverPage({ cube: type = '3x3' }: { cube?: PuzzleType }) {
               held={playback !== null}
               turn={playback?.turning?.move ?? null}
               turnDurationMs={turnDurationMs(speed)}
-              onTurnDone={() => {
-                dispatchPlayback({ type: 'turnDone' })
-                const done = playback?.turning?.to
-                if (done !== undefined && done === playback?.moves.length) {
-                  feel('solved')
-                }
-              }}
+              onTurnDone={handleTurnDone}
               hint={nextMove}
               letters={settings.letters}
             />

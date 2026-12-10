@@ -2,7 +2,6 @@ import { PUZZLE_TYPES, PUZZLES, type PuzzleType } from '../cube/puzzle.ts'
 import { loadCube } from '../editor/storage.ts'
 import { InfoButton } from '../info/InfoButton.tsx'
 import { APP_NAME, hashFor } from '../routes.ts'
-import { canPlayBack } from '../solve/playback.ts'
 import { CubeIcon } from './CubeIcon.tsx'
 import { PyraminxIcon } from './PyraminxIcon.tsx'
 import '../App.css'
@@ -24,8 +23,7 @@ function inProgress(type: PuzzleType): boolean {
 
 /**
  * The first page: pick which puzzle to solve. Each puzzle is a link to its
- * own page (see routes.ts). One that can be painted but not yet solved is
- * marked "Coming soon".
+ * own page (see routes.ts), marked "In progress" if it's been part-painted.
  */
 export function CubePicker() {
   return (
@@ -53,12 +51,8 @@ export function CubePicker() {
                   <span className="cube-card-text">
                     <span className="cube-card-name">{puzzle.label}</span>
                     <span className="cube-card-about">{ABOUT[type]}</span>
-                    {!canPlayBack(puzzle) ? (
-                      <span className="cube-card-badge">Coming soon</span>
-                    ) : (
-                      inProgress(type) && (
-                        <span className="cube-card-badge">In progress</span>
-                      )
+                    {inProgress(type) && (
+                      <span className="cube-card-badge">In progress</span>
                     )}
                   </span>
                   <span className="cube-card-arrow" aria-hidden="true">

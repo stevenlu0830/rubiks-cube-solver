@@ -60,15 +60,23 @@ export const HIGHLIGHT_MATERIAL = new MeshBasicMaterial({
  * whole row of stickers (3 on a 3x3, 2 on a 2x2, 4 on a 4x4, 5 on a 5x5),
  * plus a quarter sticker past the middle of the end ones.
  */
-export const arrowGeometriesOf = perCube(({ size }) => {
-  const reach = (size - 1) / 2 + 0.25
+export const arrowGeometriesOf = perCube(({ size }) =>
+  arrowGeometries((size - 1) / 2 + 0.25),
+)
+
+/**
+ * Arrow shapes reaching `reach` each way from their middle, with one head
+ * or two, and a slightly bigger one of each for the outline. The Pyraminx
+ * uses these too (see pyraminx/materials.ts).
+ */
+export function arrowGeometries(reach: number) {
   return {
     single: arrowShape(false, 0, reach),
     singleOutline: arrowShape(false, 0.07, reach),
     double: arrowShape(true, 0, reach),
     doubleOutline: arrowShape(true, 0.07, reach),
   }
-})
+}
 export const ARROW_MATERIAL = new MeshBasicMaterial({ color: '#141417' })
 export const ARROW_OUTLINE_MATERIAL = new MeshBasicMaterial({
   color: '#ffffff',

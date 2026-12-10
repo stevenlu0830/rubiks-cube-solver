@@ -32,6 +32,16 @@ export const PYRAMINX_MOVES: readonly PyraminxMove[] = [
   ...PYRAMINX_CORNERS.map((corner) => corner.toLowerCase() as PyraminxMove),
 ].flatMap((base) => [base, `${base}'` as PyraminxMove])
 
+/** The corner a move turns about: U for U, U', u and u'. */
+export function cornerOf(move: PyraminxMove): PyraminxCorner {
+  return move[0].toUpperCase() as PyraminxCorner
+}
+
+/** True for a tip turn (u, l, r, b), which turns the tip alone. */
+export function isTipTurn(move: PyraminxMove): boolean {
+  return move[0] !== cornerOf(move)
+}
+
 /** Where a turn takes each corner (each corner to itself, for those it doesn't move). */
 export type CornerMap = Readonly<Record<PyraminxCorner, PyraminxCorner>>
 

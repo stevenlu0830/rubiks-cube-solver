@@ -1,6 +1,5 @@
-import { useFrame, useThree } from '@react-three/fiber'
-import { memo, useLayoutEffect, useMemo, useRef } from 'react'
-import type { Group, Quaternion } from 'three'
+import { memo, useMemo } from 'react'
+import type { Quaternion } from 'three'
 import type { Move } from '../cube/moves.ts'
 import type { CubePuzzle } from '../cube/puzzle.ts'
 import type { CubeState } from '../cube/state.ts'
@@ -21,6 +20,7 @@ import {
   stickerMaterial,
 } from './materials.ts'
 import { CUBE_SWIPES } from './orientation.ts'
+import { useLayerTurn } from './layerTurn.ts'
 import {
   PuzzleCanvas,
   TurnablePuzzle,
@@ -105,9 +105,7 @@ interface CubiesProps {
 /**
  * The cubies: 26 on a 3x3, 8 on a 2x2, 56 on a 4x4, 98 on a 5x5. During a turn, the ones
  * in the turning layers (see isInTurningLayer) sit in a "pivot" group that
- * rotates about the cube's centre. When it finishes, the parent swaps in
- * the new cube state and the pivot empties: the stickers end up exactly
- * where the rotation left them, so the swap can't be seen.
+ * rotates about the cube's centre (see useLayerTurn).
  */
 function Cubies({
   puzzle,
@@ -118,47 +116,12 @@ function Cubies({
   turnDurationMs,
   onTurnDone,
 }: CubiesProps) {
-  const pivot = useRef<Group>(null!)
   const spins = useMemo(
     () => (resting ? letterSpins(resting, puzzle) : null),
     [resting, puzzle],
   )
-  const invalidate = useThree((s) => s.invalidate)
-  const animation = useRef<{ startedAt: number; finished: boolean } | null>(
-    null,
-  )
-
   const rotation = useMemo(() => turn && turnRotation(turn), [turn])
-
-  useLayoutEffect(() => {
-    pivot.current.quaternion.identity()
-    animation.current = turn
-      ? { startedAt: performance.now(), finished: false }
-      : null
-    invalidate()
-  }, [turn, invalidate])
-
-  useFrame(() => {
-    const current = animation.current
-    if (!rotation || !current || current.finished) return
-    const progress = Math.min(
-      1,
-      (performance.now() - current.startedAt) / turnDurationMs,
-    )
-    // Gentle start and stop, like turning a real cube.
-    const eased =
-      progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2
-    pivot.current.quaternion.setFromAxisAngle(
-      rotation.axis,
-      rotation.angle * eased,
-    )
-    if (progress < 1) {
-      invalidate()
-    } else {
-      current.finished = true
-      onTurnDone?.()
-    }
-  })
+  const pivot = useLayerTurn(rotation, turnDurationMs, onTurnDone)
 
   const cubies = cubiesOf(puzzle)
   const inLayer = (cubie: CubieLayout) =>

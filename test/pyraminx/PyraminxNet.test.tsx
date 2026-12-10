@@ -54,4 +54,17 @@ describe('PyraminxNet', () => {
     expect(outlined).toEqual(['4', '30'])
     expect(container.querySelectorAll('.pyraminx-net-dimmed')).toHaveLength(34)
   })
+
+  it('outlines the corner a turn turns while solving, and nothing else', () => {
+    const { container, rerender } = render(
+      <PyraminxNet state={solvedPyraminx()} />,
+    )
+    const turning = () => container.querySelectorAll('.pyraminx-net-turning')
+    expect(turning()).toHaveLength(0)
+    rerender(<PyraminxNet state={solvedPyraminx()} turn="L'" />)
+    expect(turning()).toHaveLength(3) // on the front, left and bottom faces
+    // Nothing is dimmed or outlined in pink, as for a check.
+    expect(container.querySelectorAll('.pyraminx-net-dimmed')).toHaveLength(0)
+    expect(container.querySelectorAll('.pyraminx-net-outlined')).toHaveLength(0)
+  })
 })

@@ -1,6 +1,7 @@
 import { cornerCellsOf, CORNERS } from '../cube/cubies.ts'
-import { cubeOf } from '../cube/puzzle.ts'
+import { puzzleOf } from '../cube/puzzle.ts'
 import { centerCell, type Color, type CubeState } from '../cube/state.ts'
+import { pyraminxFaceColors } from '../pyraminx/pyraminx.ts'
 
 /**
  * How to hold the cube for every step of its solution, so each move turns
@@ -17,15 +18,25 @@ import { centerCell, type Color, type CubeState } from '../cube/state.ts'
  *   just like the screen, and kept that way round. Once its centres are
  *   solved they stay put, and say which way round it is (see Checkpoint in
  *   SolveCard.tsx).
+ * - A Pyraminx by its corners: each corner's middle piece only ever twists
+ *   in place, and its tip with it, and between them they show every colour
+ *   but the one of the face opposite (see pyraminxFaceColors). So the
+ *   corner without the bottom face's colour goes on top, and the one
+ *   without the front face's colour at the back.
  */
 export type Hold =
   | { by: 'centres'; front: Color; top: Color }
   | { by: 'corner'; down: Color; left: Color; back: Color }
   | { by: 'view' }
+  | { by: 'corners'; down: Color; front: Color }
 
-/** How to hold this cube (fully painted, as shown on screen) while solving it. */
+/** How to hold this puzzle (fully painted, as shown on screen) while solving it. */
 export function holdFor(cube: CubeState): Hold {
-  const puzzle = cubeOf(cube)
+  const puzzle = puzzleOf(cube)
+  if (puzzle.shape === 'pyraminx') {
+    const colors = pyraminxFaceColors(cube)
+    return { by: 'corners', down: colors.D, front: colors.F }
+  }
   if (puzzle.hasCenters) {
     return {
       by: 'centres',

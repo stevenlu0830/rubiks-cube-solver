@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { applyMove } from '../../src/cube/moves.ts'
+import { PYRAMINX_MOVES } from '../../src/pyraminx/moves.ts'
 import {
   cornerOnMap,
   FACE_OUTLINES,
@@ -8,6 +10,7 @@ import {
   STICKERS_ON_MAP,
   triangleIn,
   TRIANGLES_ON_MAP,
+  turnOutlinesOnMap,
   type Point,
   type Triangle,
 } from '../../src/pyraminx/net.ts'
@@ -167,6 +170,63 @@ describe('the map', () => {
       expect(Math.abs(turning(FACE_OUTLINES[face]))).toBeLessThan(
         Math.abs(turning(faceOnMap(face))),
       )
+    }
+  })
+})
+
+describe('turnOutlinesOnMap', () => {
+  /** True if `point` is inside `triangle` (corners either way round). */
+  const inside = (point: Point, [a, b, c]: Triangle) => {
+    const sides = [
+      turning([a, b, point]),
+      turning([b, c, point]),
+      turning([c, a, point]),
+    ]
+    return sides.every((side) => side > 0) || sides.every((side) => side < 0)
+  }
+
+  it.each(PYRAMINX_MOVES)(
+    'outlines just the triangles %s turns, on each face its corner is on',
+    (move) => {
+      const outlines = turnOutlinesOnMap(move)
+      expect(outlines).toHaveLength(3)
+      const turned = applyMove(
+        Array.from({ length: 36 }, (_, cell) => cell),
+        move,
+      )
+      TRIANGLES_ON_MAP.forEach((triangle, cell) => {
+        const outlined = outlines.some((outline) =>
+          inside(middleOf(triangle), outline),
+        )
+        expect(outlined).toBe(turned[cell] !== cell)
+      })
+    },
+  )
+
+  it('outlines a layer two thirds of the way along the sides, a tip one third, inside its face', () => {
+    const faceArea = Math.abs(turning(FACE_OUTLINES.F))
+    const [layer] = turnOutlinesOnMap('U')
+    const [tip] = turnOutlinesOnMap("u'")
+    expect(Math.abs(turning(layer))).toBeCloseTo((faceArea * 4) / 9)
+    expect(Math.abs(turning(tip))).toBeCloseTo(faceArea / 9)
+    for (const outline of [...turnOutlinesOnMap('B'), layer, tip]) {
+      expect(
+        PYRAMINX_FACES.some((face) =>
+          outline.every((point) =>
+            inside(
+              middleOf([point, middleOf(FACE_OUTLINES[face]), point]),
+              FACE_OUTLINES[face],
+            ),
+          ),
+        ),
+      ).toBe(true)
+    }
+  })
+
+  it("puts the back corner's outlines at the map's three outer corners, apart", () => {
+    const outlines = turnOutlinesOnMap('B')
+    for (const [i, a] of outlines.entries()) {
+      for (const b of outlines.slice(i + 1)) expect(shared(a, b)).toBe(0)
     }
   })
 })

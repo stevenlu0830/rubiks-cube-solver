@@ -1,6 +1,13 @@
 import { turnedLayers, type Move } from '../cube/moves.ts'
-import { perCube, PUZZLE_3X3, type CubePuzzle } from '../cube/puzzle.ts'
+import {
+  perCube,
+  PUZZLE_3X3,
+  type CubePuzzle,
+  type Puzzle,
+} from '../cube/puzzle.ts'
 import { cellIndex, FACES, type Face } from '../cube/state.ts'
+import { describePyraminxMove } from '../pyraminx/moveGuide.ts'
+import type { PyraminxMove } from '../pyraminx/moves.ts'
 
 /**
  * How to explain each turn to someone holding a real cube. Turns of the
@@ -170,4 +177,16 @@ export function describeMove(move: Move): string {
   const direction = anticlockwise ? OPPOSITE[guide.direction] : guide.direction
   const stickers = guide.face === 'F' ? 'front' : 'top'
   return `Turn ${turns} ${anticlockwise ? 'anticlockwise' : 'clockwise'} (${stickers} stickers move ${direction})`
+}
+
+/**
+ * Plain English for a turn of this puzzle. A move's name doesn't say which
+ * puzzle it's for (U turns a cube's top face, or a Pyraminx's top corner),
+ * so the puzzle does: see describeMove, and describePyraminxMove in
+ * pyraminx/moveGuide.ts.
+ */
+export function describeTurn(move: Move, puzzle: Puzzle): string {
+  return puzzle.shape === 'pyraminx'
+    ? describePyraminxMove(move as PyraminxMove)
+    : describeMove(move)
 }

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import { cubeOf } from '../cube/puzzle.ts'
 import type { Color, CubeState, Face } from '../cube/state.ts'
+import { usePuzzle } from '../puzzleContext.ts'
 import type { StageName } from '../solver/protocol.ts'
 import { STICKER_COLORS } from '../view/colors.ts'
 import type { Hold } from './hold.ts'
-import { describeMove, FACE_NAMES } from './moveGuide.ts'
+import { describeTurn, FACE_NAMES } from './moveGuide.ts'
 import {
   cubeAt,
   currentStep,
@@ -20,11 +21,11 @@ interface SolveCardProps {
   onReady: () => void
   onWatchAgain: () => void
   onSolveAnother: () => void
-  /** Shown beside each step: a map of all six faces. */
+  /** Shown beside each step: a map of all six faces (a Pyraminx's stays in the 3D view's corner). */
   map?: ReactNode
 }
 
-/** The top of the solve screen: how to hold the cube, the current step, or "Solved". */
+/** The top of the solve screen: how to hold the puzzle, the current step, or "Solved". */
 export function SolveCard({
   playback,
   onReady,
@@ -33,10 +34,13 @@ export function SolveCard({
   map,
 }: SolveCardProps) {
   const { moves, stages } = playback
+  const puzzle = usePuzzle()
+  /** What the user is solving: "cube" or "Pyraminx". */
+  const noun = puzzle.shape === 'cube' ? 'cube' : puzzle.label
 
   if (!playback.ready) {
     return (
-      <section className="solve-card" aria-label="How to hold your cube">
+      <section className="solve-card" aria-label={`How to hold your ${noun}`}>
         <HoldInstruction hold={playback.hold} />
         <p className="solve-card-note">
           {/* A 2x2's corner is out of sight on the 3D cube: say what to compare. */}
@@ -44,7 +48,8 @@ export function SolveCard({
             "Your cube's top, front and right should then look like the one on screen. "}
           {stages.length > 1 &&
             `The ${moves.length} moves come in ${stages.length} stages, and Play stops after each for you to check your cube. `}
-          “Clockwise” means as if you were looking straight at that face.
+          “Clockwise” means as if you were looking straight at that{' '}
+          {puzzle.shape === 'cube' ? 'face' : 'corner'}.
         </p>
         <button type="button" className="primary-button" onClick={onReady}>
           I'm ready
@@ -61,7 +66,7 @@ export function SolveCard({
           {moves.length === 1
             ? "That's the only move"
             : `That's all ${moves.length} moves`}
-          : your cube is solved.
+          : your {noun} is solved.
         </p>
         <div className="solve-card-actions">
           <button type="button" onClick={onWatchAgain}>
@@ -72,7 +77,7 @@ export function SolveCard({
             className="primary-button"
             onClick={onSolveAnother}
           >
-            Solve another cube
+            Solve another {noun}
           </button>
         </div>
       </section>
@@ -93,7 +98,7 @@ export function SolveCard({
         </p>
         <p className="solve-card-move">
           <span className="move-notation">{move}</span>
-          <span>{describeMove(move)}</span>
+          <span>{describeTurn(move, puzzle)}</span>
         </p>
       </div>
       {map}
@@ -101,8 +106,22 @@ export function SolveCard({
   )
 }
 
-/** Which way round to hold the cube: by its centres, by the corner that never moves, or by how it looks. */
+/**
+ * Which way round to hold the puzzle: a cube by its centres, by the corner
+ * that never moves, or by how it looks; a Pyraminx by its corners.
+ */
 function HoldInstruction({ hold }: { hold: Hold }) {
+  if (hold.by === 'corners') {
+    return (
+      <p>
+        Hold your Pyraminx with <ColorName color={hold.down} /> on the bottom
+        and <ColorName color={hold.front} /> facing you. Its corners show which
+        way that is: the corner with no {hold.down} goes on top, and the one
+        with no {hold.front} at the back. They never move from there: keep it
+        this way for every step.
+      </p>
+    )
+  }
   if (hold.by === 'view') {
     return (
       <p>

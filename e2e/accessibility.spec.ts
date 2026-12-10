@@ -51,13 +51,17 @@ for (const colorScheme of ['light', 'dark'] as const) {
     test('the page for picking a cube, and its About window', async ({
       page,
     }) => {
-      // A saved cube of each, so every card shows "In progress" too.
+      // A saved puzzle of each, so every card shows "In progress" too.
       await page.addInitScript(savedCube, SCRAMBLED)
       await page.addInitScript(savedCube, SCRAMBLED_2X2)
       await page.addInitScript(savedCube, SCRAMBLED_4X4)
       await page.addInitScript(savedCube, SCRAMBLED_5X5)
+      await page.addInitScript(
+        savedCube,
+        applyMoves(solvedPyraminx(), parseMoves("U r' B")),
+      )
       await page.goto('./')
-      await expect(page.getByText('In progress')).toHaveCount(4)
+      await expect(page.getByText('In progress')).toHaveCount(5)
       await expectNoProblems(page)
       await page.getByRole('button', { name: 'About this app' }).click()
       await expect(page.getByRole('dialog', { name: 'About' })).toBeVisible()
@@ -91,16 +95,31 @@ for (const colorScheme of ['light', 'dark'] as const) {
       await expectNoProblems(page)
     })
 
-    test('a Pyraminx solution, listed', async ({ page }) => {
+    test('the Pyraminx solve screen, from holding it to Solved', async ({
+      page,
+    }) => {
       await page.addInitScript(
         savedCube,
         applyMoves(solvedPyraminx(), parseMoves("U r' B L' b R u")),
       )
       await page.goto('./#/pyraminx')
       await page.getByRole('button', { name: 'Solve' }).click()
-      await expect(page.getByRole('status')).toContainText(
-        "Hold your Pyraminx as it's shown, then turn:",
+      await expect(page.getByLabel('How to hold your Pyraminx')).toContainText(
+        'Its corners show which way that is',
       )
+      await expectNoProblems(page)
+      await page.getByRole('button', { name: "I'm ready" }).click()
+      await expect(page.getByText(/^Step 1 of \d+$/)).toBeVisible()
+      await expectNoProblems(page) // a step, with its corner outlined on the map
+
+      const steps = page
+        .getByRole('list', { name: 'Steps' })
+        .getByRole('button')
+      await steps.last().click()
+      await page.getByRole('button', { name: 'Next', exact: true }).click()
+      await expect(
+        page.getByRole('heading', { name: 'Solved 🎉' }),
+      ).toBeVisible()
       await expectNoProblems(page)
     })
 

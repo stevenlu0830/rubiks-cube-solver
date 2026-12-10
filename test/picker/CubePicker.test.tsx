@@ -38,7 +38,7 @@ describe('CubePicker', () => {
       "3x3The classic Rubik's cube›",
       '4x4Four layers, no fixed centres›',
       '5x5Five layers, fixed centres›',
-      'PyraminxThe triangular pyramidComing soon›',
+      'PyraminxThe triangular pyramid›',
     ])
   })
 
@@ -58,21 +58,19 @@ describe('CubePicker', () => {
     expect(fiveByFive).toHaveTextContent('5x5Five layers, fixed centres')
   })
 
-  it('links the Pyraminx to its page, marked Coming soon, as its solution is only listed so far', () => {
+  it('links the Pyraminx to its page, no longer marked Coming soon: it can be solved now', () => {
     render(<CubePicker />)
     const pyraminx = within(card('Pyraminx')).getByRole('link')
     expect(pyraminx).toHaveAttribute('href', '#/pyraminx')
-    expect(pyraminx).toHaveTextContent(
-      'PyraminxThe triangular pyramidComing soon',
-    )
-    expect(screen.getAllByText('Coming soon')).toHaveLength(1)
+    expect(pyraminx).toHaveTextContent('PyraminxThe triangular pyramid')
+    expect(screen.queryByText('Coming soon')).toBeNull()
   })
 
-  it('keeps saying Coming soon for a part-painted Pyraminx', () => {
+  it('says when a Pyraminx is part-painted and saved, like the cubes', () => {
     saveCube(solvedPyraminx())
     render(<CubePicker />)
-    expect(card('Pyraminx')).toHaveTextContent('Coming soon')
-    expect(card('Pyraminx')).not.toHaveTextContent('In progress')
+    expect(card('Pyraminx')).toHaveTextContent('In progress')
+    expect(screen.getAllByText('In progress')).toHaveLength(1)
     expect(loadCube(localStorage, PYRAMINX)).not.toBeNull()
   })
 

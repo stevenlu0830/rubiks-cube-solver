@@ -1,4 +1,3 @@
-import { formatMoves, type Move } from '../cube/moves.ts'
 import type { Validation } from '../cube/validate.ts'
 import { usePuzzle } from '../puzzleContext.ts'
 import './SolveStatus.css'
@@ -10,11 +9,6 @@ export type SolveStage =
   /** Waiting for the solver; `starting` if it's still doing its one-off setup. */
   | { stage: 'solving'; starting: boolean }
   | { stage: 'failed'; message: string }
-  /**
-   * A solution for a puzzle whose solutions can't be played step by step
-   * yet (a Pyraminx: see canPlayBack): its moves, listed.
-   */
-  | { stage: 'listed'; moves: Move[] }
 
 interface SolveStatusProps {
   status: SolveStage
@@ -79,22 +73,5 @@ function StageMessage({ status }: { status: SolveStage }) {
       )
     case 'failed':
       return <p>{status.message}</p>
-    case 'listed': {
-      const { moves } = status
-      const count = `${moves.length} ${moves.length === 1 ? 'move' : 'moves'}`
-      return (
-        <p>
-          Hold your {puzzle.label} as it's shown, then turn:{' '}
-          <strong>{formatMoves(moves)}</strong> ({count}).
-          <span className="solve-status-tip">
-            {' '}
-            U, L, R and B turn a corner's top two layers a third of a turn
-            clockwise, as you look at that corner (U is the top, L front left, R
-            front right, B the back); u, l, r and b turn just its tip; ' means
-            the other way. Step-by-step help is coming soon.
-          </span>
-        </p>
-      )
-    }
   }
 }

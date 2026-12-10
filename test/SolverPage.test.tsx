@@ -31,9 +31,11 @@ import {
   PUZZLE_5X5,
   PYRAMINX,
 } from '../src/cube/puzzle.ts'
+import { describePyraminxMove } from '../src/pyraminx/moveGuide.ts'
 import {
   EDGES as PYRAMINX_EDGES,
   pyraminxCell,
+  pyraminxFaceColors,
   solvedPyraminx,
 } from '../src/pyraminx/pyraminx.ts'
 import { scrambledPyraminx } from './helpers/pyraminx.ts'
@@ -100,9 +102,14 @@ const pyraminxView = vi.hoisted(() => ({
   state: [] as CubeState,
   orientation: undefined as Quaternion | undefined,
   highlight: undefined as readonly number[] | undefined,
+  held: false,
+  disabled: false,
+  turning: null as Move | null,
+  hint: null as Move | null,
   letters: false,
   tap: (cell: number): void => void cell,
   swipeTo: (orientation: Quaternion): void => void orientation,
+  turnDone: (): void => {},
 }))
 vi.mock('../src/pyraminx/PyraminxView.tsx', () => ({
   PyraminxView: (props: {
@@ -111,14 +118,24 @@ vi.mock('../src/pyraminx/PyraminxView.tsx', () => ({
     orientation?: Quaternion
     onOrientationChange: (orientation: Quaternion) => void
     highlight?: readonly number[]
+    held?: boolean
+    disabled?: boolean
+    turn?: Move | null
+    onTurnDone?: () => void
+    hint?: Move | null
     letters?: boolean
   }) => {
     pyraminxView.state = props.state
     pyraminxView.orientation = props.orientation
     pyraminxView.highlight = props.highlight
+    pyraminxView.held = props.held ?? false
+    pyraminxView.disabled = props.disabled ?? false
+    pyraminxView.turning = props.turn ?? null
+    pyraminxView.hint = props.hint ?? null
     pyraminxView.letters = props.letters ?? false
     pyraminxView.tap = props.onCellTap
     pyraminxView.swipeTo = props.onOrientationChange
+    pyraminxView.turnDone = props.onTurnDone ?? (() => {})
     return null
   },
 }))
@@ -1664,7 +1681,14 @@ describe('SolverPage', () => {
       )
     })
 
-    it('solves a scrambled one as it is shown, and lists the moves', async () => {
+    /** The map's outlines round the corner about to turn. */
+    const turnOutlines = () =>
+      document.querySelectorAll('.pyraminx-net-turning').length
+    const finishTurn = () => act(() => pyraminxView.turnDone())
+    /** The card at the top of the solve screen: how to hold it, the step, or Solved. */
+    const solveCard = () => document.querySelector('.solve-card')
+
+    it('solves a scrambled one as it is shown, and plays the solution step by step to Solved 🎉', async () => {
       const scrambled = scrambledPyraminx(4)
       saveCube(scrambled)
       let asked = ''
@@ -1684,32 +1708,96 @@ describe('SolverPage', () => {
       const shown = pyraminxAsShown(scrambled, turned)
       expect(asked).toBe(toPyraminxFacelets(shown))
       const moves = solvePyraminx(asked)
-      expect(isSolved(applyMoves(shown, moves))).toBe(true)
-      const status = screen.getByRole('status')
-      expect(status).toHaveTextContent(
-        `Hold your Pyraminx as it's shown, then turn: ${moves.join(' ')} (${moves.length} moves).`,
+      // Drawn as held: the colours as shown, the view unturned.
+      expect(pyraminxView.held).toBe(true)
+      expect(pyraminxView.state).toEqual(shown)
+
+      // How to hold it, from its corners.
+      const colors = pyraminxFaceColors(shown)
+      const hold = screen.getByRole('region', {
+        name: 'How to hold your Pyraminx',
+      })
+      expect(hold).toHaveTextContent(
+        `Hold your Pyraminx with ${colors.D} on the bottom and ${colors.F} facing you.`,
       )
-      expect(status).toHaveTextContent(
-        "U, L, R and B turn a corner's top two layers a third of a turn clockwise",
+      expect(hold).toHaveTextContent(
+        `the corner with no ${colors.D} goes on top, and the one with no ${colors.F} at the back.`,
       )
-      expect(status).toHaveTextContent('Step-by-step help is coming soon.')
-      // The moves are only listed: no playing them yet.
-      expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Play' })).toBeNull()
-      expect(painted()).toEqual(scrambled)
-      expect(pyraminxView.highlight).toBeUndefined()
-      click('Dismiss')
-      expect(screen.queryByRole('status')).toBeNull()
+      expect(hold).toHaveTextContent(
+        '“Clockwise” means as if you were looking straight at that corner.',
+      )
+      expect(pyraminxView.hint).toBeNull()
+      expect(turnOutlines()).toBe(0)
+
+      // Every step listed, in words.
+      const steps = within(screen.getByRole('list', { name: 'Steps' }))
+      expect(steps.getAllByRole('button')).toHaveLength(moves.length)
+      expect(steps.getAllByRole('button')[0]).toHaveTextContent(
+        `1${moves[0]}${describePyraminxMove(moves[0])}`,
+      )
+
+      click("I'm ready")
+      for (let i = 0; i < moves.length; i++) {
+        expect(solveCard()).toHaveTextContent(
+          `Step ${i + 1} of ${moves.length}${moves[i]}${describePyraminxMove(moves[i])}`,
+        )
+        expect(pyraminxView.hint).toBe(moves[i]) // the arrow
+        expect(turnOutlines()).toBe(3) // its corner on the map
+        click('Next')
+        expect(pyraminxView.turning).toBe(moves[i])
+        finishTurn()
+        expect(pyraminxView.state).toEqual(
+          applyMoves(shown, moves.slice(0, i + 1)),
+        )
+      }
+      expect(
+        screen.getByRole('heading', { name: 'Solved 🎉' }),
+      ).toBeInTheDocument()
+      expect(solveCard()).toHaveTextContent(
+        `That's all ${moves.length} moves: your Pyraminx is solved.`,
+      )
+      expect(isSolved(pyraminxView.state)).toBe(true)
+      expect(pyraminxView.hint).toBeNull()
+      expect(turnOutlines()).toBe(0)
+
+      // Back undoes the last move, tip turns too.
+      click('Back')
+      expect(pyraminxView.turning).toBe(invertMove(moves.at(-1)!))
+      finishTurn()
+      expect(pyraminxView.state).toEqual(applyMoves(shown, moves.slice(0, -1)))
     })
 
-    it('says 1 move, not 1 moves', async () => {
+    it('says when one move is all it takes, and Solve another Pyraminx starts again', async () => {
       saveCube(applyMoves(solvedPyraminx(), ['b']))
       solver.solve = (facelets) => Promise.resolve(solvePyraminx(facelets))
       render(<SolverPage cube="pyraminx" />)
       await act(async () => click('Solve'))
-      expect(screen.getByRole('status')).toHaveTextContent(
-        "Hold your Pyraminx as it's shown, then turn: b' (1 move).",
+      click("I'm ready")
+      expect(solveCard()).toHaveTextContent(
+        "Step 1 of 1b'Turn just the back tip anticlockwise (its sticker on the right face moves down)",
       )
+      click('Next')
+      finishTurn()
+      expect(solveCard()).toHaveTextContent(
+        "That's the only move: your Pyraminx is solved.",
+      )
+      click('Solve another Pyraminx')
+      expect(pyraminxView.held).toBe(false)
+      expect(painted()).toEqual(emptyState(PYRAMINX))
+    })
+
+    it('goes back to painting the same Pyraminx with Edit Pyraminx', async () => {
+      const scrambled = scrambledPyraminx(5)
+      saveCube(scrambled)
+      solver.solve = (facelets) => Promise.resolve(solvePyraminx(facelets))
+      render(<SolverPage cube="pyraminx" />)
+      await act(async () => click('Solve'))
+      expect(screen.queryByRole('link', { name: '‹ Cubes' })).toBeNull()
+      click('‹ Edit Pyraminx')
+      expect(screen.getByRole('link', { name: '‹ Cubes' })).toBeInTheDocument()
+      expect(pyraminxView.held).toBe(false)
+      expect(painted()).toEqual(scrambled)
+      expect(screen.getByRole('button', { name: 'Solve' })).toBeEnabled()
     })
 
     it('says Solving… while it waits, then says so if the solver fails', async () => {
@@ -1720,6 +1808,7 @@ describe('SolverPage', () => {
       render(<SolverPage cube="pyraminx" />)
       click('Solve')
       expect(screen.getByRole('button', { name: 'Solving…' })).toBeDisabled()
+      expect(pyraminxView.disabled).toBe(true)
       await act(async () => answer.reject(new SolverError('failed', 'no luck')))
       expect(screen.getByRole('status')).toHaveTextContent(
         "The solver couldn't solve this Pyraminx. Please check your painting matches your Pyraminx.",

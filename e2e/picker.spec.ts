@@ -78,11 +78,8 @@ test('goes to the 5x5 too, which is no longer coming soon', async ({
   page,
 }) => {
   await page.goto('./')
-  // Only the Pyraminx is still to come.
-  await expect(page.getByText('Coming soon')).toHaveCount(1)
-  await expect(
-    page.getByRole('listitem').filter({ hasText: 'Coming soon' }),
-  ).toContainText('Pyraminx')
+  // Nothing is still to come: the Pyraminx can be solved too.
+  await expect(page.getByText('Coming soon')).toHaveCount(0)
   const fiveByFive = page.getByRole('listitem').filter({ hasText: '5x5' })
   await expect(fiveByFive).toContainText('Five layers, fixed centres')
 

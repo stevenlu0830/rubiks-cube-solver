@@ -46,6 +46,18 @@
   paint-order: stroke;
 }
 
+/*
+ * While solving: the corner (or tip) the next turn turns, outlined as the
+ * cubes' map outlines the next face (see solve.css). It runs along the
+ * gaps between triangles.
+ */
+.pyraminx-net-turning {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 0.035;
+  stroke-linejoin: round;
+}
+
 /* The rest, while some are outlined: darker, as in 3D. */
 .pyraminx-net-dimmed {
   opacity: 0.3;

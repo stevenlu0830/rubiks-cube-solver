@@ -16,11 +16,20 @@ import {
   type CubeState,
   type Face,
 } from '../../src/cube/state.ts'
+import { PYRAMINX_MOVES } from '../../src/pyraminx/moves.ts'
+import {
+  MIDDLES,
+  PYRAMINX_CORNERS,
+  pyraminxFaceColors,
+  solvedPyraminx,
+  TIPS,
+} from '../../src/pyraminx/pyraminx.ts'
 import { holdFor } from '../../src/solve/hold.ts'
 import { toFaceletString } from '../../src/solver/facelets.ts'
 import { solveTwoByTwo, SOLVER_MOVES } from '../../src/solver/twoByTwo.ts'
 import { cubeAsShown, turnBySwipe } from '../../src/view/orientation.ts'
 import { allOrientations } from '../helpers/orientations.ts'
+import { scrambledPyraminx } from '../helpers/pyraminx.ts'
 import { seededRandom } from '../helpers/seededRandom.ts'
 
 /** Turned so the right side faces you (red, on a cube held the usual way). */
@@ -143,4 +152,49 @@ describe('holdFor', () => {
       }
     })
   })
+
+  describe('a Pyraminx', () => {
+    it('is held by its corners: with its bottom face’s colour down and its front face’s towards you', () => {
+      expect(holdFor(solvedPyraminx())).toEqual({
+        by: 'corners',
+        down: 'yellow',
+        front: 'green',
+      })
+    })
+
+    it('reads them from the corners, whatever its colours, however it was scrambled', () => {
+      const pyraminx = scrambledPyraminx(6)
+      const hold = holdFor(pyraminx)
+      expect(hold).toEqual({ by: 'corners', ...holdColours(pyraminx) })
+      if (hold.by !== 'corners') throw new Error('not a Pyraminx hold')
+      // The top corner (its tip and middle piece) has none of the bottom
+      // colour; the back one none of the front colour.
+      const cornerColours = (i: number) =>
+        [...TIPS[i].cells, ...MIDDLES[i].cells].map((cell) => pyraminx[cell])
+      expect(cornerColours(PYRAMINX_CORNERS.indexOf('U'))).not.toContain(
+        hold.down,
+      )
+      expect(cornerColours(PYRAMINX_CORNERS.indexOf('B'))).not.toContain(
+        hold.front,
+      )
+      expect(
+        holdFor(
+          solvedPyraminx({ F: 'red', L: 'blue', R: 'green', D: 'yellow' }),
+        ),
+      ).toEqual({ by: 'corners', down: 'yellow', front: 'red' })
+    })
+
+    it('stays the same through every move of the solution: the corners never move', () => {
+      const pyraminx = scrambledPyraminx(7)
+      for (const move of PYRAMINX_MOVES) {
+        expect(holdFor(applyMove(pyraminx, move))).toEqual(holdFor(pyraminx))
+      }
+    })
+  })
 })
+
+/** The colours the middle pieces give the bottom and front faces. */
+function holdColours(pyraminx: CubeState) {
+  const colors = pyraminxFaceColors(pyraminx)
+  return { down: colors.D, front: colors.F }
+}
